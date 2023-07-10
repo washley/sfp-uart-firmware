@@ -1,0 +1,24 @@
+stages:
+  - build
+
+variables:
+  GIT_SUBMODULE_DEPTH: 2
+
+build:
+  stage: build
+  tags:
+    - docker
+  image: lukstep/raspberry-pi-pico-sdk:latest
+  script:
+    - echo "Starting Build"
+    - cd pico-sdk && git submodule update --init
+    - cd lib/tinyusb && git submodule update --init hw/mcu/raspberry_pi/Pico-PIO-USB && git submodule update --init tools/uf2 && git submodule update --init tools/uf2 && cd ../../../
+    - cmake -B build && cmake --build build &&
+    - cd build && find * -prune -name \* -exec cp {} ../ \;
+  artifacts:
+    paths:
+      - sfp_uart.uf2
+      - sfp_uart.elf
+      - sfp_uart.elf.map
+      - sfp_uart.hex
+      - sfp_uart.bin

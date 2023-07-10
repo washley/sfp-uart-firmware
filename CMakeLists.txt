@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: MIT
+
+cmake_minimum_required(VERSION 3.13)
+
+include(pico-sdk/pico_sdk_init.cmake)
+
+project(pico-sfp-uart)
+
+pico_sdk_init()
+
+add_executable(sfp_uart src/sfp_uart.c src/usb-descriptors.c src/cdc_functions.c)
+target_include_directories(sfp_uart PUBLIC
+		./
+		./inc
+		pico-sdk/lib/tinyusb/src)
+
+target_link_libraries(sfp_uart
+	hardware_flash
+	hardware_i2c
+	pico_multicore
+	pico_stdlib
+	pico_stdio_usb
+	tinyusb_device)
+target_link_libraries(sfp_uart
+		debug pico_stdio_semihosting
+		debug hardware_exception
+)
+pico_add_extra_outputs(sfp_uart)
