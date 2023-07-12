@@ -46,14 +46,13 @@ typedef struct TU_ATTR_PACKED
 {
   uint8_t request;   /**< command request */
   uint8_t address;   /**< command length */
-  uint16_t length;   /**< command length */
+  uint8_t length;   /**< command length */
   uint8_t status;   /**< command status bits */
-  uint8_t buffer[HID_SIZE-5]; /**< data for request */
+  uint8_t eeprom_addr;   /**< address to read or write from eeprom*/
+  uint8_t buffer[HID_SIZE-5-1]; /**< data for request */
 } hid_i2c_packet;
 
 static uint8_t i2c_state = STATUS_IDLE;
-
-uint8_t i2c_data_in[32] = {0};
 
 #if !defined(MIN)
 #define MIN(a, b) ((a > b) ? b : a)
@@ -392,14 +391,19 @@ void debug_i2c_command(hid_i2c_packet const* request) {
     debug_print("Address: 0x");
     debug_print(hex);
     debug_print("\r\n");
-    char hex_16[6];
-    hex_to_str_16(request->length,hex_16);
+
+    hex_to_str(request->length,hex);
     debug_print("Length: 0x");
-    debug_print(hex_16);
+    debug_print(hex);
     debug_print("\r\n");
 
     hex_to_str(request->status,hex);
     debug_print("Status: 0x");
+    debug_print(hex);
+    debug_print("\r\n");
+
+    hex_to_str(request->eeprom_addr,hex);
+    debug_print("EEprom Address: 0x");
     debug_print(hex);
     debug_print("\r\n");
 
@@ -419,9 +423,12 @@ void i2c_command(hid_i2c_packet const* request) {
     hid_i2c_packet out={
             .request=request->request,
             .address=request->address,
+            .eeprom_addr = request->eeprom_addr
     };
-    memset(out.buffer,0,HID_SIZE-5);
+    memset(out.buffer,0,HID_SIZE-5 -1);
+    debug_print("\r\n\r\nRequest: \r\n");
     debug_i2c_command(request);
+    debug_print("\r\nResponse: \r\n");
     switch (request->request) {
         case CMD_ECHO:
             tud_hid_report(0, (void*) &out, sizeof(out));
@@ -441,22 +448,22 @@ void i2c_command(hid_i2c_packet const* request) {
         case CMD_I2C_IO + CMD_I2C_END:
         case CMD_I2C_IO + CMD_I2C_BEGIN + CMD_I2C_END:
         {
-            bool stop = (request->request & CMD_I2C_END);
-            if(stop){
-                debug_print("We Should Stop\r\n");
-            }else{
+            bool nostop = !(request->request & CMD_I2C_END);
+            if(nostop){
                 debug_print("Ain't No Breaks\r\n");
+            }else{
+                debug_print("We Should Stop\r\n");
             }
             //sprintf(buffer, "%s i2c %s at 0x%02x, len = %d, stop = %d\r\n", (stage != CONTROL_STAGE_SETUP) ? "[D]" : "[S]", (request->wValue & I2C_M_RD)?"rd":"wr", request->wIndex, request->wLength, stop);
             //debug_print(buffer);
 
-            if (request->length > sizeof(i2c_data_in)) {
+            if (request->length > sizeof(out.buffer)) {
                 return;  // Prevent buffer overflow in case host sends us an impossible request
             }
 
             if (request->status & I2C_M_RD) {
                 // Reading from I2C device
-                int res = i2c_read_blocking(I2C_INST, request->address, out.buffer, request->length, stop);
+                int res = i2c_read_blocking(I2C_INST, request->address, out.buffer, request->length, nostop);
                 if (res == PICO_ERROR_GENERIC) {
                     out.status = STATUS_ADDRESS_NAK;
                 } else {
@@ -464,14 +471,17 @@ void i2c_command(hid_i2c_packet const* request) {
                 }
             } else if (request->length == 0) {  // Writing with length of 0, this is used for bus scanning, do dummy read
                 uint8_t dummy = 0x00;
-                int     res   = i2c_read_blocking(I2C_INST, request->address, (void*) &dummy, 1, stop);
+                int     res   = i2c_read_blocking(I2C_INST, request->address, (void*) &dummy, 1, nostop);
                 if (res == PICO_ERROR_GENERIC) {
                     out.status = STATUS_ADDRESS_NAK;
                 } else {
                     out.status = STATUS_ADDRESS_ACK;
                 }
             }else if (!(request->status & I2C_M_RD)) {  // I2C write operation
-                int res = i2c_write_blocking(I2C_INST, request->address, request->buffer, request->length, stop);
+                uint8_t buffer[HID_SIZE-4];
+                memcpy(&buffer[1],request->buffer,HID_SIZE-5);
+                buffer[0] = request->eeprom_addr; //add the eeprom address to the front of the command
+                int res = i2c_write_blocking(I2C_INST, request->address, buffer, request->length, nostop);
                 if (res == PICO_ERROR_GENERIC) {
                     out.status = STATUS_ADDRESS_NAK;
                 } else {
@@ -595,9 +605,9 @@ int main(void)
 	int itf;
 
 	set_sys_clock_khz(250000, false);
-#ifndef NDEBUG
-	stdio_semihosting_init();
-#endif
+//#ifndef NDEBUG
+//	stdio_semihosting_init();
+//#endif
 	usbd_serial_init();
 
 	for (itf = 0; itf < CFG_TUD_CDC; itf++)
@@ -612,9 +622,9 @@ int main(void)
     gpio_pull_up(I2C_SCL);
 
     i2c_init(I2C_INST, 100000);
-#ifndef NDEBUG
-	printf("test\r\n");
-#endif
+//#ifndef NDEBUG
+//	printf("test\r\n");
+//#endif
 	multicore_reset_core1();
     sleep_ms(100);
 	multicore_launch_core1(core1_entry);

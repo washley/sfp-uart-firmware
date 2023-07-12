@@ -5,7 +5,7 @@
 #include "pico-sdk/src/rp2_common/pico_multicore/include/pico/multicore.h"
 
 #define EPNUM_VENDOR_0_IN  0x85
-#define HID_SIZE 38
+#define HID_SIZE (32+5+1)
 #define BUFFER_SIZE 2560
 
 typedef struct {
