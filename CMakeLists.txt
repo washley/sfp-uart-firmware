@@ -8,6 +8,8 @@ project(pico-sfp-uart)
 
 pico_sdk_init()
 
+add_definitions( -DPICO_XOSC_STARTUP_DELAY_MULTIPLIER=64 )
+
 add_executable(sfp_uart src/sfp_uart.c src/usb-descriptors.c src/cdc_functions.c)
 target_include_directories(sfp_uart PUBLIC
 		./

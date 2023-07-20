@@ -463,7 +463,7 @@ void i2c_command(hid_i2c_packet const* request) {
 
             if (request->status & I2C_M_RD) {
                 // Reading from I2C device
-                int res = i2c_read_blocking(I2C_INST, request->address, out.buffer, request->length, nostop);
+                int res = i2c_read_timeout_us(I2C_INST, request->address, out.buffer, request->length, nostop,50000);
                 if (res == PICO_ERROR_GENERIC) {
                     out.status = STATUS_ADDRESS_NAK;
                 } else {
@@ -471,7 +471,7 @@ void i2c_command(hid_i2c_packet const* request) {
                 }
             } else if (request->length == 0) {  // Writing with length of 0, this is used for bus scanning, do dummy read
                 uint8_t dummy = 0x00;
-                int     res   = i2c_read_blocking(I2C_INST, request->address, (void*) &dummy, 1, nostop);
+                int     res   = i2c_read_timeout_us(I2C_INST, request->address, (void*) &dummy, 1, nostop,50000);
                 if (res == PICO_ERROR_GENERIC) {
                     out.status = STATUS_ADDRESS_NAK;
                 } else {
@@ -481,7 +481,7 @@ void i2c_command(hid_i2c_packet const* request) {
                 uint8_t buffer[HID_SIZE-4];
                 memcpy(&buffer[1],request->buffer,HID_SIZE-5);
                 buffer[0] = request->eeprom_addr; //add the eeprom address to the front of the command
-                int res = i2c_write_blocking(I2C_INST, request->address, buffer, request->length, nostop);
+                int res = i2c_write_timeout_us(I2C_INST, request->address, buffer, request->length, nostop,50000);
                 if (res == PICO_ERROR_GENERIC) {
                     out.status = STATUS_ADDRESS_NAK;
                 } else {
