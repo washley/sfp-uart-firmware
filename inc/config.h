@@ -2,9 +2,27 @@
 #if !defined(_CONFIG_H_)
 #define _CONFIG_H_
 
-#include "pico-sdk/src/rp2_common/pico_multicore/include/pico/multicore.h"
+#include <tusb_config.h>
 
-#define EPNUM_VENDOR_0_IN  0x85
+#include "pico-sdk/src/rp2_common/pico_multicore/include/pico/multicore.h"
+#define ITF_NUM_VENDOR_0 0
+
+#define EPNUM_VENDOR_0_OUT 0x01  // Endpoint 1
+#define EPNUM_VENDOR_0_IN  0x81
+
+
+
+#define EPNUM_HID_0_IN  (0x85 + CFG_TUD_VENDOR)
+
+#define USBD_CDC_0_EP_CMD (0x83 + CFG_TUD_VENDOR)
+#define USBD_CDC_1_EP_CMD (0x81 + CFG_TUD_VENDOR)
+
+#define USBD_CDC_0_EP_OUT (0x02 + CFG_TUD_VENDOR)
+#define USBD_CDC_1_EP_OUT (0x01 + CFG_TUD_VENDOR)
+
+#define USBD_CDC_0_EP_IN (0x84 + CFG_TUD_VENDOR)
+#define USBD_CDC_1_EP_IN (0x82 + CFG_TUD_VENDOR)
+
 #define HID_SIZE (32+5+1)
 #define BUFFER_SIZE 2560
 
