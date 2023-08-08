@@ -39,4 +39,20 @@ typedef struct TU_ATTR_PACKED
     uint8_t buffer[HID_SIZE-5-1]; /**< data for request */
 } hid_i2c_packet;
 
+typedef struct TU_ATTR_PACKED
+{
+    uint8_t rhport;
+    uint8_t stage;
+    tusb_control_request_t const* request;
+
+} raw_i2c_request;
+typedef struct TU_ATTR_PACKED
+{
+    hid_i2c_packet *hid_packet;
+    raw_i2c_request *raw_request;
+
+} i2c_request;
+
+
+bool i2c_command(i2c_request request,int return_path);
 #endif //PICO_SFP_UART_I2C_FUNCTIONS_H

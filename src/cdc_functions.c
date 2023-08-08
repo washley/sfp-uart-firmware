@@ -2,13 +2,15 @@
 #include <string.h>
 #include "pico/stdio.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include "pico/bootrom.h"
+#include "i2c_functions.h"
 
 #include "inc/config.h"
 
-char * cmds [] = { "update_fw", "test", "help"};
-char * cmds_help [] = { "reboots device into msc flash mode", "test", "prints help for commands"};
-void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_update_fw, cdc_test, cdc_help};
+char * cmds [] = { "i2cget","i2cset","update_fw", "test", "help"};
+char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address","[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address","reboots device into msc flash mode", "test", "prints help for commands"};
+void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_update_fw, cdc_test, cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
 size_t strnlen(const char *str, size_t max_len)
@@ -82,6 +84,75 @@ void cdc_update_fw(uint8_t *buffer,cdc_response_t resp){
     // reboot to bootsel
     reset_usb_boot(0, 0);
 }
+void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
+    uint32_t count = 0;
+    uint8_t arg_buffer[BUFFER_SIZE];
+    uint8_t data[300];
+    uint8_t arg_pos = 0;
+    bool is_hex=false;
+    while (count < BUFFER_SIZE) {
+        if(buffer[count] == 0 || buffer[count] == 13){
+            break;
+        }
+        if(buffer[count] == 32){
+            arg_buffer[count] = 0;
+            if(is_hex)
+                data[arg_pos] = (int)strtol(arg_buffer, NULL, 16);
+            else
+                data[arg_pos] = (int)strtol(arg_buffer, NULL, 10);
+            is_hex = false;
+        }
+        // If we have any letters then this is now hex
+        if((buffer[count] >100 && buffer[count] <133)||(buffer[count] >140 && buffer[count] <173)){
+            is_hex = true;
+        }
+        arg_buffer[count] = buffer[count];
+        count++;
+    }
+    if(arg_pos < 3){
+        if(write)
+            cdc_print_to_usb(resp,"i2cset requires atleast 3 arguments \r\n>");
+        else
+            cdc_print_to_usb(resp,"i2cget requires 3 arguments\r\n>");
+        return;
+    }
+    i2c_request r;
+    hid_i2c_packet p;
+    r.hid_packet = &p;
+    p.status = !write;
+    p.address = data[0];
+    p.eeprom_addr = data[1];
+    if(write) {
+        p.length = arg_pos - 1;
+        memcpy(p.buffer,&arg_buffer[2],arg_pos-2);
+    }else {
+        r.hid_packet = &p;
+        p.status = 1; //write the address
+        p.address = data[0];
+        p.eeprom_addr = data[1];
+        p.length = 1;
+        i2c_command(r,2); // I2C write address so we read the correct section
+        p.status = 0;
+        p.length = data[2];
+    }
+    i2c_command(r,2);
+    char hex[4];
+    for(int i=0;i<sizeof(r.hid_packet->buffer);i++){
+        hex_to_str(r.hid_packet->buffer[i],hex);
+        cdc_print_to_usb(resp," ");
+        cdc_print_to_usb(resp,hex);
+        if((i+1)%8==0){
+            cdc_print_to_usb(resp,"\r\n");
+        }
+    }
+}
+void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp){
+    i2c_helper(buffer,resp,false);
+}
+void cdc_i2c_set(uint8_t *buffer,cdc_response_t resp){
+    // reboot to bootsel
+    i2c_helper(buffer,resp,true);
+}
 void cdc_carriage(cdc_response_t resp){
     // after we process command add a new line and a > to end to signify we can take a command
     cdc_print_to_usb(resp,"\r\n>");
@@ -144,6 +215,7 @@ void cdc_print_to_usb(cdc_response_t resp,char * input_buf){
     memmove((char*)&resp.uart_buffer[*resp.uart_pos],write_buf,input_len);
     *resp.uart_pos += input_len;
     mutex_exit(&resp.uart_mtx);
+    uart_puts(uart0, input_buf);
 }
 void cdc_print_to_usb_len(cdc_response_t resp,char * input_buf,uint32_t size){
     uint32_t input_len = strnlen(input_buf,size);
@@ -160,4 +232,5 @@ void cdc_print_to_usb_len(cdc_response_t resp,char * input_buf,uint32_t size){
     memmove((char*)&resp.uart_buffer[*resp.uart_pos],write_buf,input_len);
     *resp.uart_pos += input_len;
     mutex_exit(&resp.uart_mtx);
+    uart_puts(uart0, input_buf);
 }

@@ -179,16 +179,16 @@ void console_read_bytes(uint8_t itf) {
         mutex_exit(&ud->usb_mtx);
     }
     if (cmd_changed ){
-        //&& mutex_try_enter(&ud->uart_mtx, NULL)) {
 //		printf(cmd_buffer);
         uint32_t count = 0;
         // loop through received buffer looking for command, Grab write buffer mutex
         while (count < cmd_pos && count < BUFFER_SIZE) {
             if(cmd_buffer[count] == 8){
-                cmd_pos -=1;
+                cmd_pos -=2;
             }
             // if we get a carriage return then end search
             if(cmd_buffer[count] == 13 && count >1){
+                cdc_run_command(cmd_buffer,resp);
                 cmd_pos = 0;
                 break;
             }
@@ -198,7 +198,6 @@ void console_read_bytes(uint8_t itf) {
             // after we process command add a new line and a > to end to signify we can take a command
             cdc_carriage(resp);
         }
-//		mutex_exit(&ud->uart_mtx);
     }
 }
 

@@ -63,6 +63,10 @@ _Noreturn void core1_entry(void)
 void debug_print(char* request) {}
 #else
 void debug_print(char * input) {
+    console_print(input);
+}
+#endif
+void console_print(char * input) {
     uart_data_t *ud = &UART_DATA[1];
     //if there is console data and we can grab the mutex
     const cdc_response_t resp ={
@@ -71,8 +75,8 @@ void debug_print(char * input) {
             .uart_mtx=ud->uart_mtx,
     };
     cdc_print_to_usb(resp,input);
+    uart_puts(uart0, input);
 }
-#endif
 
 int main(void)
 {
@@ -82,14 +86,19 @@ int main(void)
 //	stdio_semihosting_init();
 //#endif
 	usbd_serial_init();
-    stdio_uart_init_full(uart0,115200,28,29);
+
+    // Set up our UART with the required speed.
+    uart_init(uart0, 115200);
+
+    // Set the TX and RX pins by using the function select on the GPIO
+    // Set datasheet for more information on function select
+    gpio_set_function(28, GPIO_FUNC_UART);
+    gpio_set_function(29, GPIO_FUNC_UART);
+
 #ifndef NDEBUG
-    printf("starting uart\r\n");
     char t[7] = "test\r\n";
     uart_write_blocking(uart0,t,7);
 #endif
-	for (itf = 0; itf < CFG_TUD_CDC; itf++)
-		init_uart_data(itf);
 
 	gpio_init(I2C_SDA);
     gpio_set_function(I2C_SDA, GPIO_FUNC_I2C);
@@ -100,12 +109,16 @@ int main(void)
     gpio_pull_up(I2C_SCL);
 
     i2c_init(I2C_INST, 100000);
-#ifndef NDEBUG
-	printf("test\r\n");
-#endif
+
 	multicore_reset_core1();
     sleep_ms(100);
+
+    for (itf = 0; itf < CFG_TUD_CDC; itf++)
+        init_uart_data(itf);
 	multicore_launch_core1(core1_entry);
+#ifndef NDEBUG
+    debug_print("test\r\n");
+#endif
 	const uart_id_t *ui = NULL;
 	while (1) {
 		for (itf = 0; itf < CFG_TUD_CDC; itf++){

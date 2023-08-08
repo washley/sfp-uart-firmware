@@ -8,6 +8,8 @@
 
 
 void cdc_run_command(uint8_t *buffer,cdc_response_t resp);
+void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp);
+void cdc_i2c_set(uint8_t *buffer,cdc_response_t resp);
 void cdc_update_fw(uint8_t *buffer,cdc_response_t resp);
 void cdc_help(uint8_t *buffer,cdc_response_t resp);
 void cdc_test(uint8_t *buffer,cdc_response_t resp);
