@@ -87,29 +87,36 @@ void cdc_update_fw(uint8_t *buffer,cdc_response_t resp){
 void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     uint32_t count = 0;
     uint8_t arg_buffer[BUFFER_SIZE];
+    memset(arg_buffer,0,BUFFER_SIZE);
     uint8_t data[300];
     uint8_t arg_pos = 0;
-    bool is_hex=false;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    uint8_t *arg_ptr = arg_buffer;
     while (count < BUFFER_SIZE) {
-        if(buffer[count] == 0 || buffer[count] == 13){
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+            data[arg_pos] = (int)strtol(arg_buffer, NULL, 16);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
             break;
         }
-        if(buffer[count] == 32){
-            arg_buffer[count] = 0;
-            if(is_hex)
-                data[arg_pos] = (int)strtol(arg_buffer, NULL, 16);
-            else
-                data[arg_pos] = (int)strtol(arg_buffer, NULL, 10);
-            is_hex = false;
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
         }
-        // If we have any letters then this is now hex
-        if((buffer[count] >100 && buffer[count] <133)||(buffer[count] >140 && buffer[count] <173)){
-            is_hex = true;
-        }
-        arg_buffer[count] = buffer[count];
+        ptr++;
         count++;
     }
-    if(arg_pos < 3){
+    if(arg_pos < 2){
         if(write)
             cdc_print_to_usb(resp,"i2cset requires atleast 3 arguments \r\n>");
         else
@@ -119,6 +126,7 @@ void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     i2c_request r;
     hid_i2c_packet p;
     r.hid_packet = &p;
+    p.request = 7;
     p.status = !write;
     p.address = data[0];
     p.eeprom_addr = data[1];
@@ -135,15 +143,24 @@ void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
         p.status = 0;
         p.length = data[2];
     }
-    i2c_command(r,2);
-    char hex[4];
-    for(int i=0;i<sizeof(r.hid_packet->buffer);i++){
-        hex_to_str(r.hid_packet->buffer[i],hex);
-        cdc_print_to_usb(resp," ");
-        cdc_print_to_usb(resp,hex);
-        if((i+1)%8==0){
-            cdc_print_to_usb(resp,"\r\n");
+    uint8_t buffer_size = sizeof(r.hid_packet->buffer);
+    uint8_t requested_length = data[2];
+    if(requested_length < buffer_size) {
+        buffer_size = requested_length;
+    }
+    while(requested_length>=buffer_size && requested_length >0 ) {
+        i2c_command(r, 2);
+        cdc_print_to_usb(resp, "\r\n");
+        char hex[4];
+        for (int i = 0; i < buffer_size; i++) {
+            hex_to_str(r.hid_packet->buffer[i], hex);
+            cdc_print_to_usb(resp, " ");
+            cdc_print_to_usb(resp, hex);
+            if ((i + 1) % 8 == 0) {
+                cdc_print_to_usb(resp, "\r\n");
+            }
         }
+        requested_length -= buffer_size;
     }
 }
 void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp){

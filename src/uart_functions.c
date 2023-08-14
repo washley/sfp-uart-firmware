@@ -1,6 +1,7 @@
 //
 // Created by john on 8/7/23.
 //
+#include <ctype.h>
 #include "uart_functions.h"
 
 
@@ -168,8 +169,47 @@ void console_read_bytes(uint8_t itf) {
         memmove(&cmd_buffer[cmd_pos], &ud->usb_buffer,
                 ud->usb_pos);
         mutex_enter_blocking(&ud->uart_mtx);
+        int i = 0;
+        uint8_t *ptr = ud->usb_buffer;
+        if(*ptr==127){ //sometimes backspace looks like delete.
+            *ptr=8;
+        }
+        while (i < ud->usb_pos)
+        {
+            //we only want alphanumeric, backspace, space, and new line
+            if (
+                    (*ptr == 8)
+                    ||(*ptr == 13)
+                    ||(*ptr == 32)
+                    ||(*ptr > 47 && *ptr < 58)
+                    ||(*ptr > 64 && *ptr < 91)
+                    ||(*ptr > 96 && *ptr < 123))
+            {
+                cmd_buffer[i+cmd_pos] = *ptr;  //load the command into
+                i++;
+            }
+            ptr++;
+
+            if (isspace(*ptr) || *ptr == '\r') //we have a space or enter so command is done
+                break;
+        }
         memmove(&ud->uart_buffer[ud->uart_pos],ud->usb_buffer,ud->usb_pos);
         ud->uart_pos += ud->usb_pos;
+        // If there is a backspace as the next character
+        if(ud->usb_buffer[ud->usb_pos-1] == 8){
+            // If there is atleast one character in the command buffer
+            if(cmd_pos > 0) {
+                // add a space and another backspace, backspace moves
+                // the cursor back one, space removes the character
+                // then we move it back one again
+                ud->uart_buffer[ud->uart_pos] = 32;
+                ud->uart_buffer[ud->uart_pos + 1] = 8;
+                ud->uart_pos += 2;
+            }else{
+                // else, don't echo back the backspace character
+                ud->uart_buffer[ud->uart_pos-1] = 0;
+            }
+        }
         mutex_exit(&ud->uart_mtx);
         cmd_pos += ud->usb_pos;
         cmd_changed = 1;
@@ -179,15 +219,24 @@ void console_read_bytes(uint8_t itf) {
         mutex_exit(&ud->usb_mtx);
     }
     if (cmd_changed ){
-//		printf(cmd_buffer);
         uint32_t count = 0;
         // loop through received buffer looking for command, Grab write buffer mutex
         while (count < cmd_pos && count < BUFFER_SIZE) {
+            // We received a backspace
             if(cmd_buffer[count] == 8){
-                cmd_pos -=2;
+                // Clear it from, the command buffer
+                cmd_buffer[count] = 0;
+                // if we have atleast 1 extra character then output a space on the buffer
+                if(count>0){
+                    cmd_buffer[count-1] = 0;
+                    cmd_pos -= 2;
+                }else{
+                    cmd_pos = 0;
+                }
+                break;
             }
             // if we get a carriage return then end search
-            if(cmd_buffer[count] == 13 && count >1){
+            if(cmd_buffer[count] == 13 && cmd_pos >0){
                 cdc_run_command(cmd_buffer,resp);
                 cmd_pos = 0;
                 break;

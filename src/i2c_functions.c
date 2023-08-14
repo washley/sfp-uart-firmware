@@ -86,7 +86,7 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
     uint16_t status;
     uint16_t length;
     hid_i2c_packet out;
-    if(return_path == 0){
+    if(return_path == 0||return_path == 2){
         request = packet_struct.hid_packet->request;
         length = packet_struct.hid_packet->length;
         address = packet_struct.hid_packet->address;
@@ -94,9 +94,9 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
         out.request=request;
         out.address=address;
         out.eeprom_addr = packet_struct.hid_packet->eeprom_addr;
-        debug_print("\r\n\r\nRequest: \r\n");
-        debug_i2c_command(packet_struct.hid_packet);
-        debug_print("\r\nResponse: \r\n");
+        //debug_print("\r\n\r\nRequest: \r\n");
+        //debug_i2c_command(packet_struct.hid_packet);
+        //debug_print("\r\nResponse: \r\n");
     }else if(return_path == 1){
         request = packet_struct.raw_request->request->bRequest;
         length = packet_struct.raw_request->request->wLength;
@@ -210,6 +210,7 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
                 }else if(return_path == 2) {
                     packet_struct.hid_packet->status = out.status;
                     memcpy(packet_struct.hid_packet->buffer, i2c_buffer, 256);
+                    //debug_i2c_command(&out);
                 }
             }
             return true;
