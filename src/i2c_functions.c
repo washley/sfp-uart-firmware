@@ -21,6 +21,7 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_t
     (void) reqlen;
     return 0;
 }
+#if false
 #ifdef NDEBUG
 void debug_i2c_command(hid_i2c_packet const* request) {}
 #else
@@ -64,6 +65,9 @@ void debug_i2c_command(hid_i2c_packet const* request) {
     }
 }
 #endif
+#else
+void debug_i2c_command(hid_i2c_packet const* request) {}
+#endif
 
 bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* request) {
     if (request->bmRequestType_bit.type == TUSB_REQ_TYPE_VENDOR) {
@@ -94,9 +98,9 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
         out.request=request;
         out.address=address;
         out.eeprom_addr = packet_struct.hid_packet->eeprom_addr;
-        //debug_print("\r\n\r\nRequest: \r\n");
-        //debug_i2c_command(packet_struct.hid_packet);
-        //debug_print("\r\nResponse: \r\n");
+        debug_print("\r\n\r\nRequest: \r\n");
+        debug_i2c_command(packet_struct.hid_packet);
+        debug_print("\r\nResponse: \r\n");
     }else if(return_path == 1){
         request = packet_struct.raw_request->request->bRequest;
         length = packet_struct.raw_request->request->wLength;
@@ -180,15 +184,9 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
                         out.status = STATUS_ADDRESS_ACK;
                     }
                 }
-                if(return_path == 0){
-                    memcpy(out.buffer,i2c_buffer,length);
-                    tud_hid_report(0, (void *) &out, sizeof(out));
-                }else if (return_path == 1 && packet_struct.raw_request->stage == CONTROL_STAGE_SETUP) {
+                if (return_path == 1 && packet_struct.raw_request->stage == CONTROL_STAGE_SETUP) {
                     tud_control_xfer(packet_struct.raw_request->rhport, packet_struct.raw_request->request,
                                      (void *) out.buffer, length);
-                }else if(return_path == 2) {
-                    packet_struct.hid_packet->status = out.status;
-                    memcpy(packet_struct.hid_packet->buffer, i2c_buffer, 256);
                 }
             }
             if(return_path !=1 || packet_struct.raw_request->stage == CONTROL_STAGE_DATA) {
@@ -210,7 +208,7 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
                 }else if(return_path == 2) {
                     packet_struct.hid_packet->status = out.status;
                     memcpy(packet_struct.hid_packet->buffer, i2c_buffer, 256);
-                    //debug_i2c_command(&out);
+                    debug_i2c_command(&out);
                 }
             }
             return true;
@@ -219,6 +217,7 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
             return false;
             break;
     }
+    return false;
 }
 
 

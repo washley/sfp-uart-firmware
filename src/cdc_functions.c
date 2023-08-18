@@ -9,7 +9,7 @@
 #include "inc/config.h"
 
 char * cmds [] = { "i2cget","i2cset","update_fw", "test", "help"};
-char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address","[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address","reboots device into msc flash mode", "test", "prints help for commands"};
+char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value","[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address","reboots device into msc flash mode", "test", "prints help for commands"};
 void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_update_fw, cdc_test, cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
@@ -77,13 +77,16 @@ void cdc_help(uint8_t *buffer,cdc_response_t resp){
         }
     }
 }
+
 void cdc_test(uint8_t *buffer,cdc_response_t resp){
     cdc_print_to_usb(resp,"Command not implemented");
 }
+
 void cdc_update_fw(uint8_t *buffer,cdc_response_t resp){
     // reboot to bootsel
     reset_usb_boot(0, 0);
 }
+
 void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     uint32_t count = 0;
     uint8_t arg_buffer[BUFFER_SIZE];
@@ -93,6 +96,8 @@ void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     bool skip = true;
     uint8_t *ptr = buffer;
     uint8_t *arg_ptr = arg_buffer;
+    uint8_t read_as_hex = false;
+    uint8_t base = 16;
     while (count < BUFFER_SIZE) {
         if(*ptr == 32 || *ptr == 0 || *ptr == 13){
             if(skip){ //we need to skip the first space which is infact the command itself
@@ -101,8 +106,22 @@ void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
                 count++;
                 continue;
             }
+            // if we get a flag for hex length then the length is hex
+            if(!strcmp("--hexlength", arg_buffer)) {
+                read_as_hex = true;
+                arg_ptr = arg_buffer;
+                continue;
+            }
             *arg_ptr = 0;
-            data[arg_pos] = (int)strtol(arg_buffer, NULL, 16);
+
+            // this flag only applies to length if we are reading
+            if(!read_as_hex && arg_pos == 2 && !write){
+                base = 10;
+            }
+
+            //parse the string to a value
+            data[arg_pos] = (int)strtol(arg_buffer, NULL, base);
+            base = 16;
             arg_pos+=1;
             arg_ptr = arg_buffer;
         }
@@ -127,41 +146,57 @@ void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     hid_i2c_packet p;
     r.hid_packet = &p;
     p.request = 7;
-    p.status = !write;
     p.address = data[0];
-    p.eeprom_addr = data[1];
+    uint8_t chip_address =  data[0];
+    uint8_t eeprom_address = data[1];
+    uint32_t total_length = 0;
     if(write) {
-        p.length = arg_pos - 1;
-        memcpy(p.buffer,&arg_buffer[2],arg_pos-2);
+        p.address =  chip_address;
+        p.eeprom_addr = eeprom_address;
+        total_length = arg_pos -1;
+        p.length = total_length;
+        memcpy(p.buffer,&data[2],arg_pos-2);
     }else {
-        r.hid_packet = &p;
-        p.status = 1; //write the address
-        p.address = data[0];
-        p.eeprom_addr = data[1];
+        total_length = data[2];
+        p.status = 0; //write the address
+        p.address = chip_address;
+        p.eeprom_addr = eeprom_address;
         p.length = 1;
+        r.hid_packet = &p;
         i2c_command(r,2); // I2C write address so we read the correct section
-        p.status = 0;
-        p.length = data[2];
     }
     uint8_t buffer_size = sizeof(r.hid_packet->buffer);
-    uint8_t requested_length = data[2];
+    uint8_t requested_length = total_length;
     if(requested_length < buffer_size) {
         buffer_size = requested_length;
     }
+    char output_string[2048];
+    memset(output_string,0,2048);
     while(requested_length>=buffer_size && requested_length >0 ) {
+        p = (const hid_i2c_packet){ 0 };
+        r.hid_packet = &p;
+        p.request = 7;
+        p.address = chip_address;
+        p.eeprom_addr = eeprom_address;
+        p.status = 1;
+        p.length = buffer_size;
         i2c_command(r, 2);
-        cdc_print_to_usb(resp, "\r\n");
+        append_string(output_string,"\r\n");
         char hex[4];
         for (int i = 0; i < buffer_size; i++) {
             hex_to_str(r.hid_packet->buffer[i], hex);
-            cdc_print_to_usb(resp, " ");
-            cdc_print_to_usb(resp, hex);
+            append_string(output_string," ");
+            append_string(output_string,hex);
             if ((i + 1) % 8 == 0) {
-                cdc_print_to_usb(resp, "\r\n");
+                append_string(output_string,"\r\n");
             }
         }
         requested_length -= buffer_size;
+        if(requested_length < buffer_size) {
+            buffer_size = requested_length;
+        }
     }
+    cdc_print_to_usb(resp, output_string);
 }
 void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp){
     i2c_helper(buffer,resp,false);
@@ -188,6 +223,17 @@ void hex_to_str (int iVal,char *output_buf)
     }
     memmove(output_buf,sHex,3);
 }
+
+void append_string(char *buffer, char *string) {
+    uint32_t input_len = strnlen(string,BUFFER_SIZE);
+    uint32_t current_pos = strnlen(buffer,BUFFER_SIZE);
+    char *ptr = &buffer[current_pos];
+    memmove(ptr,string,input_len);
+    ptr+=input_len;
+    ptr++;
+    *ptr = 0;
+}
+
 void hex_to_str_16 (uint16_t iVal,char *output_buf)
 {
     char sHex[5];

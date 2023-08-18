@@ -62,9 +62,13 @@ _Noreturn void core1_entry(void)
 #ifdef NDEBUG
 void debug_print(char* request) {}
 #else
+#if false
 void debug_print(char * input) {
     console_print(input);
 }
+#else
+void debug_print(char* request) {}
+#endif
 #endif
 void console_print(char * input) {
     uart_data_t *ud = &UART_DATA[1];
@@ -96,7 +100,7 @@ int main(void)
     gpio_set_function(29, GPIO_FUNC_UART);
 
 #ifndef NDEBUG
-    char t[7] = "test\r\n";
+    uint8_t t[7] = "test\r\n";
     uart_write_blocking(uart0,t,7);
 #endif
 

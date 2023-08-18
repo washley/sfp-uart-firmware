@@ -17,6 +17,7 @@ void cdc_carriage(cdc_response_t resp);
 void cdc_print_to_usb(cdc_response_t resp,char * input_buf);
 void cdc_print_to_usb_len(cdc_response_t resp,char * input_buf,uint32_t size);
 void hex_to_str (int iVal,char *output_buf);
+void append_string(char* buffer, char* string);
 void hex_to_str_16 (uint16_t iVal,char *output_buf);
 void hex_to_str_32 (uint32_t iVal,char *output_buf);
 
