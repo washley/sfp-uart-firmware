@@ -5,11 +5,15 @@
 #include <tusb_config.h>
 
 #include "pico-sdk/src/rp2_common/pico_multicore/include/pico/multicore.h"
+
+#define PD_I2C_INST i2c1
+#define PD_I2C_SDA  22
+#define PD_I2C_SCL  23
+
 #define ITF_NUM_VENDOR_0 0
 
 #define EPNUM_VENDOR_0_OUT 0x01  // Endpoint 1
 #define EPNUM_VENDOR_0_IN  0x81
-
 
 
 #define EPNUM_HID_0_IN  (0x85 + CFG_TUD_VENDOR)

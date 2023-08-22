@@ -9,7 +9,11 @@ project(pico-sfp-uart)
 pico_sdk_init()
 
 add_definitions( -DPICO_XOSC_STARTUP_DELAY_MULTIPLIER=64 )
-add_executable(sfp_uart src/sfp_uart.c src/usb-descriptors.c src/cdc_functions.c src/i2c_functions.c inc/i2c_functions.h inc/common.h src/uart_functions.c inc/uart_functions.h)
+add_executable(sfp_uart src/sfp_uart.cpp src/usb-descriptors.c
+		src/cdc_functions.c src/i2c_functions.c inc/i2c_functions.h
+		inc/common.h src/uart_functions.c inc/uart_functions.h
+		src/PD_UFP_Protocol.c src/PD_UFP.cpp src/FUSB302_UFP.c
+		inc/FUSB302_UFP.h inc/PD_UFP.h inc/PD_UFP_Protocol.h)
 target_include_directories(sfp_uart PUBLIC
 		./
 		./inc

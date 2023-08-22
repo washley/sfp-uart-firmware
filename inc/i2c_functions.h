@@ -13,8 +13,8 @@
 
 
 #define I2C_INST i2c0
-#define I2C_SDA  16
-#define I2C_SCL  17
+#define SFP_I2C_SDA  16
+#define SFP_I2C_SCL  17
 
 /* commands from USB, must e.g. match command ids in kernel driver */
 #define CMD_ECHO       0

@@ -240,7 +240,7 @@ void hex_to_str (int iVal,char *output_buf)
  * Takes in the buffer you are writing too and the additional string
  * Adds a null to the end of the current buffer
  * */
-void append_string(char *buffer, char *string) {
+void append_string(char *buffer, const char *string) {
     uint32_t input_len = strnlen(string,BUFFER_SIZE);
     uint32_t current_pos = strnlen(buffer,BUFFER_SIZE);
     char *ptr = &buffer[current_pos];
@@ -279,7 +279,7 @@ void hex_to_str_32 (uint32_t iVal,char *output_buf)
     memmove(output_buf,sHex,9);
 }
 
-void cdc_print_to_usb(cdc_response_t resp,char * input_buf){
+void cdc_print_to_usb(cdc_response_t resp,const char * input_buf){
     uint32_t input_len = strnlen(input_buf,BUFFER_SIZE);
     uint8_t write_buf[BUFFER_SIZE];
     if(input_len > BUFFER_SIZE){
@@ -296,7 +296,7 @@ void cdc_print_to_usb(cdc_response_t resp,char * input_buf){
     mutex_exit(&resp.uart_mtx);
     uart_puts(uart0, input_buf);
 }
-void cdc_print_to_usb_len(cdc_response_t resp,char * input_buf,uint32_t size){
+void cdc_print_to_usb_len(cdc_response_t resp,const char * input_buf,uint32_t size){
     uint32_t input_len = strnlen(input_buf,size);
     uint8_t write_buf[BUFFER_SIZE];
     if(input_len > BUFFER_SIZE){
