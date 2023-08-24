@@ -27,6 +27,7 @@ extern "C" {
     #include "uart_functions.h"
     #include "i2c_functions.h"
 }
+#include "mdio.h"
 #include "PD_UFP.h"
 
 class PD_UFP_c PD_UFP;
@@ -66,7 +67,7 @@ _Noreturn void core1_entry(void)
 #ifdef NDEBUG
 void debug_print(const char* request) {}
 #else
-#if false
+#if true
 void debug_print(const char * input) {
     console_print(input);
 }
@@ -91,8 +92,11 @@ int itf;
 
 void loop() {
     PD_UFP.run();
-    if (PD_UFP.is_power_ready()) {
-    }
+//    if (PD_UFP.is_power_ready()) {
+//        PD_UFP.set_output(1);
+//    }else{
+//        PD_UFP.set_output(0);
+//    }
     for (itf = 0; itf < CFG_TUD_CDC; itf++) {
         ui = &UART_ID[itf];
         update_uart_cfg(itf);
@@ -109,31 +113,77 @@ void loop() {
         }
     }
 }
+static char event_str[128];
+
+void gpio_event_string(char *buf, unsigned long events);
+void gpio_callback(unsigned int gpio, unsigned long events) {
+    // Put the GPIO event(s) that just happened into event_str
+    // so we can print it
+    gpio_event_string(event_str, events);
+    printf("GPIO %d %s\n", gpio, event_str);
+}
+static const char *gpio_irq_str[] = {
+        "LEVEL_LOW",  // 0x1
+        "LEVEL_HIGH", // 0x2
+        "EDGE_FALL",  // 0x4
+        "EDGE_RISE"   // 0x8
+};
+
+void gpio_event_string(char *buf, uint32_t events) {
+    for (uint i = 0; i < 4; i++) {
+        uint mask = (1 << i);
+        if (events & mask) {
+            // Copy this event string into the user string
+            const char *event_str = gpio_irq_str[i];
+            while (*event_str != '\0') {
+                *buf++ = *event_str++;
+            }
+            events &= ~mask;
+
+            // If more events add ", "
+            if (events) {
+                *buf++ = ',';
+                *buf++ = ' ';
+            }
+        }
+    }
+    *buf++ = '\0';
+}
+
 
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "EndlessLoop"
 int main()
 {
+    uint rtl8221b_addr = 1;
 	set_sys_clock_khz(250000, false);
 
-//#ifndef NDEBUG
-//	stdio_semihosting_init();
-//#endif
+#ifndef NDEBUG
+	stdio_semihosting_init();
+#endif
 	usbd_serial_init();
-
-    // Set up our UART with the required speed.
-    uart_init(uart0, 115200);
-
-    //set PHY rst low to save power
-    gpio_init(3);
-    gpio_set_dir(3, GPIO_OUT);
-    gpio_put(3, 0);
 
     // Set the TX and RX pins by using the function select on the GPIO
     // Set datasheet for more information on function select
     gpio_set_function(28, GPIO_FUNC_UART);
     gpio_set_function(29, GPIO_FUNC_UART);
+    // Set up our UART with the required speed.
+    uart_init(uart0, 115200);
 
+    //set PHY rst low to save power
+    gpio_init(PD_I2C_SDA);
+    gpio_set_function(PD_I2C_SDA, GPIO_FUNC_I2C);
+    gpio_pull_up(PD_I2C_SDA);
+
+    gpio_init(PD_I2C_SCL);
+    gpio_set_function(PD_I2C_SCL, GPIO_FUNC_I2C);
+    gpio_pull_up(PD_I2C_SCL);
+
+    i2c_init(PD_I2C_INST, 100000);
+    PD_UFP.init(PD_POWER_OPTION_MAX_20V);
+    PD_UFP.set_output(1);
+
+   //gpio_set_irq_enabled_with_callback(19, GPIO_IRQ_EDGE_RISE | GPIO_IRQ_EDGE_FALL, true, &gpio_callback);
 
 
 #ifndef NDEBUG
@@ -151,23 +201,26 @@ int main()
 
     i2c_init(I2C_INST, 100000);
 
-    gpio_init(PD_I2C_SDA);
-    gpio_set_function(PD_I2C_SDA, GPIO_FUNC_I2C);
-    gpio_pull_up(PD_I2C_SDA);
-
-    gpio_init(PD_I2C_SCL);
-    gpio_set_function(PD_I2C_SCL, GPIO_FUNC_I2C);
-    gpio_pull_up(PD_I2C_SCL);
-
-    i2c_init(PD_I2C_INST, 100000);
-
 	multicore_reset_core1();
     sleep_ms(100);
 
-    PD_UFP.init(PD_POWER_OPTION_MAX_20V);
-
     for (itf = 0; itf < CFG_TUD_CDC; itf++)
         init_uart_data(itf);
+//    for (int i = 0; i < 32; i++) {
+//        if (rtl8221b_read_mdio(i, 0) != 0xffff) {
+//            rtl8221b_addr = i;
+//            break;
+//        }
+//        sleep_us(40); // PIO needs some qtime
+//    }
+    rtl8221b_sm_init();
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,0);
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x7580);
+    if(val){
+        debug_print("test");
+    }
+
+
 	multicore_launch_core1(core1_entry);
 #ifndef NDEBUG
     debug_print("test\r\n");

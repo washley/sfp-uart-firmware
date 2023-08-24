@@ -1,0 +1,27 @@
+.program mdio_write
+.side_set 1
+.wrap_target
+    set x, 31   side 1
+pre:
+    set pins, 1   side 0 [1]; Turn LED on
+    jmp x-- pre   side 1 [1]; toggle clock for 32 bits
+data:
+    out pins, 1   side 0 [1];send a bit
+    jmp data   side 1    [1]; send more data
+.wrap             ; Blink forever!
+
+% c-sdk {
+inline void mdio_write_init(PIO pio, uint sm, uint addr, uint gpio) {
+    pio_gpio_init(pio, gpio);
+    pio_gpio_init(pio, gpio + 1);
+    pio_sm_config c = pio_get_default_sm_config();
+    sm_config_set_out_pins(&c, gpio, 1);
+    sm_config_set_set_pins(&c, gpio, 1);
+    sm_config_set_sideset_pins(&c, gpio + 1);
+    pio_sm_set_consecutive_pindirs(pio, sm, gpio, 2, true);
+    sm_config_set_out_shift(&c, false, true,
+                            16);  // pull half-words, MSB first, auto
+    sm_config_set_clkdiv(&c, 5);  // Run at 50/6 = <10MHz (4x data rate)
+    pio_sm_init(pio, sm, addr, &c);
+}
+%}

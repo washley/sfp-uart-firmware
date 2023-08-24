@@ -8,16 +8,20 @@ project(pico-sfp-uart)
 
 pico_sdk_init()
 
+
+
 add_definitions( -DPICO_XOSC_STARTUP_DELAY_MULTIPLIER=64 )
 add_executable(sfp_uart src/sfp_uart.cpp src/usb-descriptors.c
 		src/cdc_functions.c src/i2c_functions.c inc/i2c_functions.h
 		inc/common.h src/uart_functions.c inc/uart_functions.h
 		src/PD_UFP_Protocol.c src/PD_UFP.cpp src/FUSB302_UFP.c
-		inc/FUSB302_UFP.h inc/PD_UFP.h inc/PD_UFP_Protocol.h)
+		inc/FUSB302_UFP.h inc/PD_UFP.h inc/PD_UFP_Protocol.h src/mdio.cpp inc/mdio.h)
 target_include_directories(sfp_uart PUBLIC
 		./
 		./inc
 		pico-sdk/lib/tinyusb/src)
+
+pico_generate_pio_header(sfp_uart ${CMAKE_CURRENT_LIST_DIR}/pio/mdio-write.pio)
 
 target_link_libraries(sfp_uart
 	hardware_flash
@@ -25,7 +29,7 @@ target_link_libraries(sfp_uart
 	pico_multicore
 	pico_stdlib
 	pico_stdio_uart
-	pico_stdio_usb
+	pico_stdio_usb hardware_pio
 	tinyusb_device)
 target_link_libraries(sfp_uart
 		debug pico_stdio_semihosting

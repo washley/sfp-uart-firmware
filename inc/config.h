@@ -10,6 +10,11 @@
 #define PD_I2C_SDA  22
 #define PD_I2C_SCL  23
 
+#define MDIOREADSM 0  // pio1
+#define MDIOWRITESM 0
+#define MDIO_PIN 10
+#define MDC_PIN 11
+
 #define ITF_NUM_VENDOR_0 0
 
 #define EPNUM_VENDOR_0_OUT 0x01  // Endpoint 1
