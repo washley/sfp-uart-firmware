@@ -8,9 +8,15 @@
 
 #include "inc/config.h"
 
-char * cmds [] = { "i2cget","i2cset","update_fw", "test", "help"};
-char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value","[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address","reboots device into msc flash mode", "test", "prints help for commands"};
-void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_update_fw, cdc_test, cdc_help};
+const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","update_fw", "test", "help"};
+const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
+                        "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
+                        "[MMD] [REGISTER] [VALUE] sets the register to value",
+                        "[MMD] [REGISTER] reads the register ",
+                        "reboots device into msc flash mode",
+                        "test",
+                        "prints help for commands"};
+void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_mdio_write,cdc_mdio_read,cdc_update_fw, cdc_test, cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
 size_t strnlen(const char *str, size_t max_len)
@@ -36,7 +42,7 @@ void cdc_run_command(uint8_t *buffer,cdc_response_t resp){
     cdc_print_to_usb(resp,"\n");
     for(int i = 0; i < cmd_len; ++i)
     {
-        if(!strcmp(cmds[i], cmd))
+        if(!strcmp(cmds[i], (const char*)cmd))
         {
             (*func_ptr[i])(buffer,resp);
             return;
@@ -55,7 +61,7 @@ void cdc_help(uint8_t *buffer,cdc_response_t resp){
             cmd_buffer[count] = 0;
             for(int i = 0; i < cmd_len; ++i)
             {
-                if(!strcmp(cmds[i], cmd_buffer))
+                if(!strcmp(cmds[i], (const char*)cmd_buffer))
                 {
                     cdc_print_to_usb(resp,"\r\n");
                     cdc_print_to_usb(resp,cmds_help[i]);
@@ -87,15 +93,82 @@ void cdc_update_fw(uint8_t *buffer,cdc_response_t resp){
     reset_usb_boot(0, 0);
 }
 
-void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
+void mdio_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     uint32_t count = 0;
     uint8_t arg_buffer[BUFFER_SIZE];
     memset(arg_buffer,0,BUFFER_SIZE);
+    uint16_t data[10];
+    uint8_t arg_pos = 0;
+    uint8_t skip = true;
+    uint8_t *ptr = buffer;
+    uint8_t *arg_ptr = arg_buffer;
+    uint8_t base = 16;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+            //parse the string to a value
+            if(arg_buffer[1]=='x') {
+                data[arg_pos] = (uint16_t) strtol((const char*)&arg_buffer[2], NULL, base);
+            }else {
+                data[arg_pos] = (uint16_t) strtol((const char*)&arg_buffer[0], NULL, base);
+            }
+            base = 16;
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 2 && write) {
+        cdc_print_to_usb(resp, "mdio_write requires 2 arguments \r\n>");
+        return;
+    }else if(arg_pos < 1 && !write){
+        cdc_print_to_usb(resp,"mdio_read requires 1 arguments\r\n>");
+        return;
+    }
+    char output_string[128];
+    memset(output_string,0,128);
+    if(write){
+        rtl8221b_write_reg(0,data[0],data[1],data[2]);
+        append_string(output_string,"Success\r\n");
+    }else{
+        uint16_t r = rtl8221b_read_reg(0,data[0],data[1]);
+        hex_to_str(r,output_string);
+        append_string(output_string,"\r\n");
+    }
+    cdc_print_to_usb(resp, output_string);
+
+}
+
+void cdc_mdio_read(uint8_t *buffer,cdc_response_t resp){
+    mdio_helper(buffer,resp,false);
+}
+void cdc_mdio_write(uint8_t *buffer,cdc_response_t resp){
+    // reboot to bootsel
+    mdio_helper(buffer,resp,true);
+}
+
+void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
     uint16_t data[300];
     uint8_t arg_pos = 0;
     bool skip = true;
     uint8_t *ptr = buffer;
-    uint8_t *arg_ptr = arg_buffer;
+    char *arg_ptr = arg_buffer;
     uint8_t read_as_hex = false;
     uint8_t base = 16;
     while (count < BUFFER_SIZE) {

@@ -20,13 +20,10 @@ extern "C" {
     #include "tusb.h"
     #include "hardware/i2c.h"
     #include "pico/bootrom.h"
-
-
-    #include "inc/kernel_i2c_flags.h"
-    #include "inc/cdc_functions.h"
     #include "uart_functions.h"
     #include "i2c_functions.h"
 }
+#include "cdc_functions.h"
 #include "mdio.h"
 #include "PD_UFP.h"
 
@@ -155,7 +152,7 @@ void gpio_event_string(char *buf, uint32_t events) {
 #pragma ide diagnostic ignored "EndlessLoop"
 int main()
 {
-    uint rtl8221b_addr = 1;
+    uint rtl8221b_addr = 0;
 	set_sys_clock_khz(250000, false);
 
 #ifndef NDEBUG
@@ -213,9 +210,14 @@ int main()
 //        }
 //        sleep_us(40); // PIO needs some qtime
 //    }
-    rtl8221b_sm_init();
+    //rtl8221b_sm_init();
+    gpio_init(MDIO_PIN);
+    gpio_init(MDC_PIN);
+
+    gpio_set_dir(MDIO_PIN, GPIO_OUT);
+    gpio_set_dir(MDC_PIN, GPIO_OUT);
     rtl8221b_write_reg(rtl8221b_addr,30,0x697A,0);
-    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x7580);
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
     if(val){
         debug_print("test");
     }
