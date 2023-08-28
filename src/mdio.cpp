@@ -6,6 +6,8 @@
 #include "config.h"
  uint  rtl8221b_mdio_clock(bool read,uint bit)
 {
+    sleep_us(1);
+    gpio_put(MDC_PIN, false);
     if(!read) {
         if (bit) {
             gpio_set_dir(MDIO_PIN, GPIO_IN);
@@ -15,11 +17,11 @@
         }
     }
     sleep_us(1);
-    gpio_put(MDC_PIN, false);
-    sleep_us(1);
     gpio_put(MDC_PIN, true);
-    if(read)
+    asm("nop");
+    if(read) {
         bit = gpio_get(MDIO_PIN);
+    }
     return bit;
 }
 
@@ -27,7 +29,7 @@ uint16_t rtl8221b_read_mdio(uint addr,uint st,uint op, uint reg)
 {
 
     // PRE_32
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 34; i++) {
         rtl8221b_mdio_clock(false,1);
     }
 
@@ -82,7 +84,7 @@ void rtl8221b_write_mdio(uint addr,uint st,uint op, uint reg, uint val)
 {
 
     // PRE_32
-    for (int i = 0; i < 32; i++) {
+    for (int i = 0; i < 34; i++) {
         rtl8221b_mdio_clock(false,1);
     }
 
@@ -125,7 +127,7 @@ void rtl8221b_write_mdio(uint addr,uint st,uint op, uint reg, uint val)
     }
 
     gpio_set_dir(MDIO_PIN, GPIO_IN);
-    for (int i = 0; i < 50; i++) {
+    for (int i = 0; i < 40; i++) {
         rtl8221b_mdio_clock(false,1);
     }
     sleep_us(1);

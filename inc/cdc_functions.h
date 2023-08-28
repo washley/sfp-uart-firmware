@@ -1,11 +1,20 @@
+//
+// Created by john on 8/25/23.
+//
+
+#ifndef PICO_SFP_UART_CDC_FUNCTIONS_H
+#define PICO_SFP_UART_CDC_FUNCTIONS_H
 
 #if !defined(_CDC_FUNC_H_)
 #define _CDC_FUNC_H_
 
+extern "C" {
+    #include "config.h"
+}
 #include "pico-sdk/src/common/pico_stdlib/include/pico/stdlib.h"
 #include "pico-sdk/src/rp2_common/pico_stdio/include/pico/stdio.h"
+
 #include "mdio.h"
-#include "config.h"
 
 
 void cdc_run_command(uint8_t *buffer,cdc_response_t resp);
@@ -26,3 +35,4 @@ void hex_to_str_16 (uint16_t iVal,char *output_buf);
 void hex_to_str_32 (uint32_t iVal,char *output_buf);
 
 #endif
+#endif //PICO_SFP_UART_CDC_FUNCTIONS_H

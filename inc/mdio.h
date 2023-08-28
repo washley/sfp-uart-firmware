@@ -12,9 +12,9 @@
 //inline pio_sm_config mdio_read_program_get_default_config(uint addr);
 void rtl8221b_sm_init();
 
-//inline void mdio_write_init(PIO pio, uint sm, uint addr, uint gpio);
+//inline void mdio_write_init(pio pio, uint sm, uint addr, uint gpio);
 //
-//inline void mdio_read_init(PIO pio, uint sm, uint addr, uint gpio);
+//inline void mdio_read_init(pio pio, uint sm, uint addr, uint gpio);
 
 void rtl8221b_write_mdio(uint addr, uint8_t op, uint reg, uint val);
 

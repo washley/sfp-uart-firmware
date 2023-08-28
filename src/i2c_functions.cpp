@@ -177,7 +177,7 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
                     }
                 } else if (length == 0) {  // Writing with length of 0, this is used for bus scanning, do dummy read
                     uint8_t dummy = 0x00;
-                    int res = i2c_read_timeout_us(I2C_INST, address, (void *) &dummy, 1, nostop, 50000);
+                    int res = i2c_read_timeout_us(I2C_INST, address, (uint8_t *) &dummy, 1, nostop, 50000);
                     if (res == PICO_ERROR_GENERIC) {
                         out.status = STATUS_ADDRESS_NAK;
                     } else {

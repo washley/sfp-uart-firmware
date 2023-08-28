@@ -2,24 +2,28 @@
 // Created by john on 8/7/23.
 //
 #include <ctype.h>
-#include "uart_functions.h"
-
+#include "uart_handler.h"
+#include "uart_tx.pio.h"
+#include "uart_rx.pio.h"
+#include "hardware/structs/clocks.h"
+#include "hardware/clocks.h"
 
 
 void uart0_irq_fn(void);
 void uart1_irq_fn(void);
 int rx_pin_cnt =0;
-const uart_id_t UART_ID[CFG_TUD_CDC];
 uart_data_t UART_DATA[CFG_TUD_CDC];
-int rx_pin_cnt;
 uint32_t rx_pin_timeout;
 
-const uart_id_t UART_ID[CFG_TUD_CDC] = {
+uint8_t cmd_buffer[BUFFER_SIZE];
+uint32_t cmd_pos = 0;
+
+uart_id_t UART_ID[CFG_TUD_CDC] = {
         {
                 .internal = 0,
                 .inst = uart1,
                 .irq = UART1_IRQ,
-                .irq_fn = &uart1_irq_fn,
+                .irq_fn = (void *)&uart1_irq_fn,
                 .tx_pin = 21,
                 .rx_pin = 20,
                 .con_led_pin = 24,
@@ -28,21 +32,19 @@ const uart_id_t UART_ID[CFG_TUD_CDC] = {
         },
 #if CFG_TUD_CDC == 2
         {
-		.internal = 1,
-		.inst = 0,
-		.irq = 0,
-		.irq_fn = 0,
-		.tx_pin = 0,
-		.rx_pin = 0,
-		.con_led_pin = 0,
-		.rx_led_pin = 0,
-		.tx_led_pin = 0
-	},
+                .internal = 1,
+                .inst = nullptr,
+                .irq = 0,
+                .irq_fn = nullptr,
+                .tx_pin = 0,
+                .rx_pin = 0,
+                .con_led_pin = 0,
+                .rx_led_pin = 0,
+                .tx_led_pin = 0
+        },
 #endif
 };
 
-uint8_t cmd_buffer[BUFFER_SIZE];
-uint32_t cmd_pos = 0;
 static inline uint databits_usb2uart(uint8_t data_bits)
 {
     switch (data_bits) {
@@ -91,7 +93,11 @@ void update_uart_cfg(uint8_t itf)
         }
     }else{
         if (ud->usb_lc.bit_rate != ud->uart_lc.bit_rate) {
-            uart_set_baudrate(ui->inst, ud->usb_lc.bit_rate);
+            if(itf == 0){
+
+            }else{
+                uart_set_baudrate(ui->inst, ud->usb_lc.bit_rate);
+            }
             ud->uart_lc.bit_rate = ud->usb_lc.bit_rate;
         }
 
@@ -183,7 +189,7 @@ void console_read_bytes(uint8_t itf) {
                     ||(*ptr == 32)
                     ||(*ptr > 47 && *ptr < 58)
                     ||(*ptr > 64 && *ptr < 91)
-                    ||(*ptr > 96 && *ptr < 123))
+                    ||(*ptr > 94 && *ptr < 123))
             {
                 cmd_buffer[i+cmd_pos] = *ptr;  //load the command into
                 i++;
@@ -250,7 +256,7 @@ void console_read_bytes(uint8_t itf) {
     }
 }
 
-void uart1_irq_fn(void) {
+void uart1_irq_fn() {
     uart_read_bytes(0);
 }
 
@@ -264,21 +270,33 @@ void usb_cdc_process(uint8_t itf) {
     usb_read_bytes(itf);
     usb_write_bytes(itf);
 }
+bool can_read_uart(uint8_t itf){
+    const uart_id_t *ui = &UART_ID[itf];
+    if(itf == 0){
+        return uart.is_readable(itf);
+    }else{
+        return uart_is_readable(ui->inst);
+    }
+}
 
 void uart_read_bytes(uint8_t itf) {
     uart_data_t *ud = &UART_DATA[itf];
     const uart_id_t *ui = &UART_ID[itf];
-    if (uart_is_readable(ui->inst)) {
+    if (can_read_uart(itf)) {
         mutex_enter_blocking(&ud->uart_mtx);
 
-        while (uart_is_readable(ui->inst) &&
+        while (can_read_uart(itf) &&
                (ud->uart_pos < BUFFER_SIZE)) {
             if(rx_pin_cnt > 5){
                 gpio_xor_mask(1 << ui->rx_led_pin);
                 rx_pin_cnt = 0;
                 rx_pin_timeout = 0;
             }
-            ud->uart_buffer[ud->uart_pos] = uart_getc(ui->inst);
+            if(itf == 0){
+                ud->uart_buffer[ud->uart_pos] = uart.read_char(itf);
+            }else {
+                ud->uart_buffer[ud->uart_pos] = uart_getc(ui->inst);
+            }
             ud->uart_pos++;
             rx_pin_cnt++;
         }
@@ -297,7 +315,12 @@ void uart_write_bytes(uint8_t itf) {
 
         while (uart_is_writable(ui->inst) &&
                count < ud->usb_pos) {
-            uart_putc_raw(ui->inst, ud->usb_buffer[count]);
+            if(itf == 0){
+                uart.write_char(itf,ud->usb_buffer[count]);
+            }else {
+                uart_putc_raw(ui->inst, ud->usb_buffer[count]);
+            }
+
             count++;
         }
 
@@ -310,7 +333,69 @@ void uart_write_bytes(uint8_t itf) {
     }
 }
 
-void init_uart_data(uint8_t itf) {
+
+static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin)
+{
+    check_pio_param(pio);
+    check_sm_param(sm);
+    valid_params_if(PIO, pin < 32);
+
+    pio->sm[sm].execctrl =
+            (pio->sm[sm].execctrl & ~PIO_SM0_EXECCTRL_JMP_PIN_BITS)
+            | (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
+}
+
+PIO_Uart::PIO_Uart() {
+    this->rx = 0;
+    this->tx = 0;
+    this->baud = 115200;
+    this->rx_offset = pio_add_program(pio0, &uart_rx_program);
+    this->tx_offset = pio_add_program(pio1, &uart_tx_program);
+
+    pio_sm_config c = uart_rx_program_get_default_config(0);
+    // Shift to right, autopush disabled
+    sm_config_set_in_shift(&c, true, false, 32);
+    // Deeper FIFO as we're not doing any TX
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    // SM transmits 1 bit per 8 execution cycles.
+    double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
+    sm_config_set_clkdiv(&c, div);
+    pio_sm_init(pio0, 0, 0, &c);
+
+    c = uart_tx_program_get_default_config(0);
+
+    // OUT shifts to right, no autopull
+    sm_config_set_out_shift(&c, true, false, 32);
+
+
+    // We only need TX, so get an 8-deep FIFO!
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+
+    // SM transmits 1 bit per 8 execution cycles.
+    sm_config_set_clkdiv(&c, div);
+
+    pio_sm_init(pio1, 0, 0, &c);
+    pio_sm_set_enabled(pio1, 0, true);
+    int8_t pio_irq;
+    static_assert(PIO0_IRQ_1 == PIO0_IRQ_0 + 1 && PIO1_IRQ_1 == PIO1_IRQ_0 + 1);
+    pio_irq = PIO0_IRQ_0;
+    if (irq_get_exclusive_handler(pio_irq)) {
+        pio_irq++;
+        if (irq_get_exclusive_handler(pio_irq)) {
+            panic("All IRQs are in use");
+        }
+    }
+    irq_add_shared_handler(pio_irq, uart1_irq_fn, PICO_SHARED_IRQ_HANDLER_DEFAULT_ORDER_PRIORITY); // Add a shared IRQ handler
+    irq_set_enabled(pio_irq, true); // Enable the IRQ
+    const uint irq_index = pio_irq - PIO0_IRQ_0 ; // Get index of the IRQ
+    pio_set_irqn_source_enabled(pio0, irq_index, static_cast<pio_interrupt_source>(pis_sm0_rx_fifo_not_empty + 0), true); // Set pio to tell us when the FIFO is NOT empty
+
+    for (uint8_t itf = 0; itf < CFG_TUD_CDC; itf++){
+        this->init_hardware_uart_data(itf);
+    }
+}
+
+void PIO_Uart::init_hardware_uart_data(uint8_t itf) {
     const uart_id_t *ui = &UART_ID[itf];
     uart_data_t *ud = &UART_DATA[itf];
 
@@ -365,11 +450,113 @@ void init_uart_data(uint8_t itf) {
         uart_set_fifo_enabled(ui->inst, false);
 
         /* UART RX Interrupt */
-        irq_set_exclusive_handler(ui->irq, ui->irq_fn);
+        irq_set_exclusive_handler(ui->irq, (irq_handler_t)ui->irq_fn);
         irq_set_enabled(ui->irq, true);
         uart_set_irq_enables(ui->inst, true, false);
     }
 }
 
+void PIO_Uart::set_uart_pin(bool is_rx,uint8_t pin) {
+    PIO pio = pio0;
+    uint8_t old_pin = this->rx;
+    if(!is_rx){
+        pio = pio1;
+        old_pin = this->tx;
+    }
 
+    // disable state machine
+    pio_sm_set_enabled(pio,0,false);
+    if(old_pin != 0) {
+        // disable old pin
+        gpio_init(old_pin);
+        gpio_set_dir(old_pin, GPIO_IN);
+    }
 
+    //change to new pin
+    if(pin != 0) {
+        pio_sm_set_consecutive_pindirs(pio, 0, pin, 1, false);
+        pio_gpio_init(pio, pin);
+        if(is_rx) {
+            gpio_pull_up(pin);
+            pio_sm_set_in_pins(pio, 0, pin);
+            pio_sm_set_jmp_pin(pio, 0, pin);
+        }else {
+            pio_sm_set_pins_with_mask(pio, 0, 1u << pin, 1u << pin);
+            pio_sm_set_pindirs_with_mask(pio, 0, 1u << pin, 1u << pin);
+            pio_sm_set_out_pins(pio, 0, pin,1);
+            pio_sm_set_sideset_pins(pio, 0, pin);
+        }
+        pio_sm_set_enabled(pio,0,true);
+    }
+
+    // set the pin in the class
+    if(is_rx){
+        this->rx = pin;
+    }else{
+        this->tx = pin;
+    }
+}
+
+void PIO_Uart::update_uart_functions() {
+
+}
+
+uint8_t PIO_Uart::read_char(uint8_t itf) const {
+    // if pin is not zero use the PIO, otherwise use hard uart
+    if(this->rx != 0){
+        io_rw_8 *rxfifo_shift = (io_rw_8*)&pio0->rxf[0] + 3;
+        while (pio_sm_is_rx_fifo_empty(pio0, 0))
+            tight_loop_contents();
+        return (char)*rxfifo_shift;
+    }else{
+        const uart_id_t *ui = &UART_ID[itf];
+        return uart_getc(ui->inst);
+    }
+    return 0;
+}
+
+void PIO_Uart::write_char(uint8_t itf, char c) const {
+    // if pin is not zero use the PIO, otherwise use hard uart
+    if(this->tx != 0){
+        pio_sm_put_blocking(pio1, 0, (uint32_t)c);
+    }else{
+        const uart_id_t *ui = &UART_ID[itf];
+        uart_putc_raw(ui->inst,c);
+    }
+}
+
+void PIO_Uart::set_baud(uint32_t set_baud) {
+    this->baud = set_baud;
+    const uart_id_t *ui = &UART_ID[0];
+    uart_set_baudrate(ui->inst, set_baud);
+
+    double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
+    //disable statemachine if not already disabled
+    if(this->rx != 0){
+        pio_sm_set_enabled(pio0,0,false);
+    }
+    if(this->tx != 0){
+        pio_sm_set_enabled(pio1,0,false);
+    }
+    pio_sm_set_clkdiv(pio0,0,div);
+    pio_sm_set_clkdiv(pio1,0,div);
+
+    // reenable if it should be
+    if(this->rx != 0){
+        pio_sm_set_enabled(pio0,0,true);
+    }
+    if(this->tx != 0){
+        pio_sm_set_enabled(pio1,0,true);
+    }
+
+}
+
+bool PIO_Uart::is_readable(uint8_t itf) const {
+    if(this->rx != 0){
+        return pio_sm_is_rx_fifo_empty(pio0, 0);
+    }else{
+        const uart_id_t *ui = &UART_ID[0];
+        uart_is_readable(ui->inst);
+    }
+    return false;
+}

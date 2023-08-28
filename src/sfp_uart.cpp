@@ -7,25 +7,19 @@
  * project from the following author
  * Copyright 2021 Álvaro Fernández Rojas <noltari@gmail.com>
  */
-extern "C" {
-    #include "common.h"
-    #include "config.h"
-    #include "hardware/irq.h"
-    #include "hardware/structs/sio.h"
-    #include "hardware/uart.h"
-    #include "pico/multicore.h"
-    #include "pico/stdlib.h"
-    #include "pico/stdio_usb.h"
-    #include <string.h>
-    #include "tusb.h"
-    #include "hardware/i2c.h"
-    #include "pico/bootrom.h"
-    #include "uart_functions.h"
-    #include "i2c_functions.h"
-}
-#include "cdc_functions.h"
-#include "mdio.h"
+#include "common.h"
+#include "config.h"
+#include "uart_handler.h"
+#include "i2c_functions.h"
+#include "hardware/i2c.h"
+#include "pico/bootrom.h"
+#include "hardware/uart.h"
+#include "pico/multicore.h"
+#include "pico/stdlib.h"
 #include "PD_UFP.h"
+extern "C" {
+#include "tusb.h"
+}
 
 class PD_UFP_c PD_UFP;
 
@@ -33,12 +27,15 @@ class PD_UFP_c PD_UFP;
 #define MIN(a, b) ((a > b) ? b : a)
 #endif /* MIN */
 
+#define GENMASK(h, l) (((~0UL) << (l)) & (~0UL >> (16 - 1 - (h))))
+
 extern uint32_t rx_pin_timeout;
 extern int rx_pin_cnt;
-extern const uart_id_t UART_ID[CFG_TUD_CDC];
+extern uart_id_t UART_ID[CFG_TUD_CDC];
 extern uart_data_t UART_DATA[CFG_TUD_CDC];
 extern int rx_pin_cnt;
 extern uint32_t rx_pin_timeout;
+PIO_Uart uart;
 
 _Noreturn void core1_entry(void)
 {
@@ -89,11 +86,6 @@ int itf;
 
 void loop() {
     PD_UFP.run();
-//    if (PD_UFP.is_power_ready()) {
-//        PD_UFP.set_output(1);
-//    }else{
-//        PD_UFP.set_output(0);
-//    }
     for (itf = 0; itf < CFG_TUD_CDC; itf++) {
         ui = &UART_ID[itf];
         update_uart_cfg(itf);
@@ -200,15 +192,13 @@ int main()
 
 	multicore_reset_core1();
     sleep_ms(100);
-
-    for (itf = 0; itf < CFG_TUD_CDC; itf++)
-        init_uart_data(itf);
+    uart = PIO_Uart();
 //    for (int i = 0; i < 32; i++) {
 //        if (rtl8221b_read_mdio(i, 0) != 0xffff) {
 //            rtl8221b_addr = i;
 //            break;
 //        }
-//        sleep_us(40); // PIO needs some qtime
+//        sleep_us(40); // pio needs some qtime
 //    }
     //rtl8221b_sm_init();
     gpio_init(MDIO_PIN);
@@ -216,12 +206,29 @@ int main()
 
     gpio_set_dir(MDIO_PIN, GPIO_OUT);
     gpio_set_dir(MDC_PIN, GPIO_OUT);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,0);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
     uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    if(val){
-        debug_print("test");
-    }
-
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,val&GENMASK(5, 0));
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    char out[6] = {0};
+    hex_to_str_16(val,out);
+    debug_print(out);
+    debug_print("\r\n");
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6a04);
+    hex_to_str_16(val,out);
+    debug_print(out);
+    debug_print("\r\n");
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6f10);
+    hex_to_str_16(val,out);
+    debug_print(out);
+    debug_print("\r\n");
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6f11);
+    hex_to_str_16(val,out);
+    debug_print(out);
+    debug_print("\r\n");
 
 	multicore_launch_core1(core1_entry);
 #ifndef NDEBUG

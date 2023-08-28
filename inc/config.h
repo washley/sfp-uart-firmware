@@ -2,8 +2,14 @@
 #if !defined(_CONFIG_H_)
 #define _CONFIG_H_
 
+#ifdef __cplusplus
+// when included in C++ file, let compiler know these are C functions
+extern "C" {
+#endif
 #include <tusb_config.h>
-
+#ifdef __cplusplus
+}
+#endif
 #include "pico-sdk/src/rp2_common/pico_multicore/include/pico/multicore.h"
 
 #define PD_I2C_INST i2c1

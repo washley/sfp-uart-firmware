@@ -1,12 +1,10 @@
 #include "cdc_functions.h"
-#include <string.h>
+#include <cstring>
 #include "pico/stdio.h"
-#include <stdio.h>
-#include <stdlib.h>
+#include <cstdio>
+#include <cstdlib>
 #include "pico/bootrom.h"
 #include "i2c_functions.h"
-
-#include "inc/config.h"
 
 const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","update_fw", "test", "help"};
 const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
@@ -113,6 +111,9 @@ void mdio_helper(uint8_t *buffer,cdc_response_t resp,bool write){
             }
             *arg_ptr = 0;
             //parse the string to a value
+            if(arg_pos == 0){
+                base =10;
+            }
             if(arg_buffer[1]=='x') {
                 data[arg_pos] = (uint16_t) strtol((const char*)&arg_buffer[2], NULL, base);
             }else {
@@ -146,7 +147,7 @@ void mdio_helper(uint8_t *buffer,cdc_response_t resp,bool write){
         append_string(output_string,"Success\r\n");
     }else{
         uint16_t r = rtl8221b_read_reg(0,data[0],data[1]);
-        hex_to_str(r,output_string);
+        hex_to_str_16(r,output_string);
         append_string(output_string,"\r\n");
     }
     cdc_print_to_usb(resp, output_string);
@@ -352,7 +353,7 @@ void hex_to_str_32 (uint32_t iVal,char *output_buf)
     memmove(output_buf,sHex,9);
 }
 
-void cdc_print_to_usb(cdc_response_t resp,const char * input_buf){
+void cdc_print_to_usb(cdc_response_t resp, const char *input_buf) {
     uint32_t input_len = strnlen(input_buf,BUFFER_SIZE);
     uint8_t write_buf[BUFFER_SIZE];
     if(input_len > BUFFER_SIZE){
@@ -369,6 +370,7 @@ void cdc_print_to_usb(cdc_response_t resp,const char * input_buf){
     mutex_exit(&resp.uart_mtx);
     uart_puts(uart0, input_buf);
 }
+
 void cdc_print_to_usb_len(cdc_response_t resp,const char * input_buf,uint32_t size){
     uint32_t input_len = strnlen(input_buf,size);
     uint8_t write_buf[BUFFER_SIZE];
