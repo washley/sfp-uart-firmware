@@ -192,7 +192,7 @@ int main()
 
 	multicore_reset_core1();
     sleep_ms(100);
-    uart = PIO_Uart();
+    uart.init();
 //    for (int i = 0; i < 32; i++) {
 //        if (rtl8221b_read_mdio(i, 0) != 0xffff) {
 //            rtl8221b_addr = i;
@@ -212,23 +212,6 @@ int main()
     rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
     rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
     rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    char out[6] = {0};
-    hex_to_str_16(val,out);
-    debug_print(out);
-    debug_print("\r\n");
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6a04);
-    hex_to_str_16(val,out);
-    debug_print(out);
-    debug_print("\r\n");
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6f10);
-    hex_to_str_16(val,out);
-    debug_print(out);
-    debug_print("\r\n");
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6f11);
-    hex_to_str_16(val,out);
-    debug_print(out);
-    debug_print("\r\n");
 
 	multicore_launch_core1(core1_entry);
 #ifndef NDEBUG

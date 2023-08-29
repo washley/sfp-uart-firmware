@@ -6,15 +6,16 @@
 #include "pico/bootrom.h"
 #include "i2c_functions.h"
 
-const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","update_fw", "test", "help"};
+const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","set_rx","set_tx","update_fw", "help"};
 const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
                         "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
                         "[MMD] [REGISTER] [VALUE] sets the register to value",
                         "[MMD] [REGISTER] reads the register ",
+                        "[PIN] Sets the rx pin for uart",
+                        "[PIN] Sets the tx pin for uart",
                         "reboots device into msc flash mode",
-                        "test",
                         "prints help for commands"};
-void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_mdio_write,cdc_mdio_read,cdc_update_fw, cdc_test, cdc_help};
+void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_mdio_write,cdc_mdio_read,cdc_set_rx_pin,cdc_set_tx_pin,cdc_update_fw, cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
 size_t strnlen(const char *str, size_t max_len)
@@ -284,12 +285,96 @@ void i2c_helper(uint8_t *buffer,cdc_response_t resp,bool write){
     cdc_print_to_usb(resp, output_string);
     //cdc_print_to_usb(resp,"test\r\n>");
 }
+
 void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp){
     i2c_helper(buffer,resp,false);
 }
+
 void cdc_i2c_set(uint8_t *buffer,cdc_response_t resp){
     // reboot to bootsel
     i2c_helper(buffer,resp,true);
+}
+
+void cdc_set_tx_pin(uint8_t *buffer,cdc_response_t resp){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
+    uint16_t data[300];
+    uint8_t arg_pos = 0;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    char *arg_ptr = arg_buffer;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+
+            //parse the string to a value
+            data[arg_pos] = (uint16_t)strtol(arg_buffer, NULL, 10);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 1){
+        cdc_print_to_usb(resp,"set_tx requires 1 arguments\r\n>");
+        return;
+    }
+    uart.set_uart_pin(false,data[0]);
+    cdc_print_to_usb(resp,"success\r\n");
+}
+
+void cdc_set_rx_pin(uint8_t *buffer,cdc_response_t resp){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
+    uint16_t data[300];
+    uint8_t arg_pos = 0;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    char *arg_ptr = arg_buffer;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+
+            //parse the string to a value
+            data[arg_pos] = (uint16_t)strtol(arg_buffer, NULL, 10);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 1){
+        cdc_print_to_usb(resp,"set_rx requires 1 arguments\r\n>");
+        return;
+    }
+    uart.set_uart_pin(true,data[0]);
+    cdc_print_to_usb(resp,"success\r\n");
 }
 void cdc_carriage(cdc_response_t resp){
     // after we process command add a new line and a > to end to signify we can take a command

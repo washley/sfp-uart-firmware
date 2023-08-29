@@ -15,12 +15,15 @@ extern "C" {
 #include "pico-sdk/src/rp2_common/pico_stdio/include/pico/stdio.h"
 
 #include "mdio.h"
+#include "uart_handler.h"
 
 
 void cdc_run_command(uint8_t *buffer,cdc_response_t resp);
 void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp);
 void cdc_i2c_set(uint8_t *buffer,cdc_response_t resp);
 void mdio_helper(uint8_t *buffer,cdc_response_t resp,bool write);
+void cdc_set_tx_pin(uint8_t *buffer,cdc_response_t resp);
+void cdc_set_rx_pin(uint8_t *buffer,cdc_response_t resp);
 void cdc_mdio_read(uint8_t *buffer,cdc_response_t resp);
 void cdc_mdio_write(uint8_t *buffer,cdc_response_t resp);
 void cdc_update_fw(uint8_t *buffer,cdc_response_t resp);

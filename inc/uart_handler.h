@@ -50,6 +50,7 @@ typedef struct {
 void update_uart_cfg(uint8_t itf);
 void uart_write_bytes(uint8_t itf);
 void uart1_irq_fn(void);
+void uart1_pio_irq_fn();
 static inline void uart_read_bytes(uint8_t itf);
 void usb_cdc_process(uint8_t itf);
 void console_read_bytes(uint8_t itf);
@@ -63,6 +64,7 @@ class PIO_Uart
     uint rx_offset;
     public:
         PIO_Uart();
+        void init();
         void set_uart_pin(bool is_rx,uint8_t pin);
         [[nodiscard]] uint8_t read_char(uint8_t itf) const;
         void write_char(uint8_t itf, char c) const;

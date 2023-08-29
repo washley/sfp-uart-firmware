@@ -259,6 +259,9 @@ void console_read_bytes(uint8_t itf) {
 void uart1_irq_fn() {
     uart_read_bytes(0);
 }
+void uart1_pio_irq_fn() {
+    uart_read_bytes(0);
+}
 
 void usb_cdc_process(uint8_t itf) {
     uart_data_t *ud = &UART_DATA[itf];
@@ -346,53 +349,9 @@ static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin)
 }
 
 PIO_Uart::PIO_Uart() {
-    this->rx = 0;
-    this->tx = 0;
+    this->rx = 60;
+    this->tx = 60;
     this->baud = 115200;
-    this->rx_offset = pio_add_program(pio0, &uart_rx_program);
-    this->tx_offset = pio_add_program(pio1, &uart_tx_program);
-
-    pio_sm_config c = uart_rx_program_get_default_config(0);
-    // Shift to right, autopush disabled
-    sm_config_set_in_shift(&c, true, false, 32);
-    // Deeper FIFO as we're not doing any TX
-    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
-    // SM transmits 1 bit per 8 execution cycles.
-    double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
-    sm_config_set_clkdiv(&c, div);
-    pio_sm_init(pio0, 0, 0, &c);
-
-    c = uart_tx_program_get_default_config(0);
-
-    // OUT shifts to right, no autopull
-    sm_config_set_out_shift(&c, true, false, 32);
-
-
-    // We only need TX, so get an 8-deep FIFO!
-    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
-
-    // SM transmits 1 bit per 8 execution cycles.
-    sm_config_set_clkdiv(&c, div);
-
-    pio_sm_init(pio1, 0, 0, &c);
-    pio_sm_set_enabled(pio1, 0, true);
-    int8_t pio_irq;
-    static_assert(PIO0_IRQ_1 == PIO0_IRQ_0 + 1 && PIO1_IRQ_1 == PIO1_IRQ_0 + 1);
-    pio_irq = PIO0_IRQ_0;
-    if (irq_get_exclusive_handler(pio_irq)) {
-        pio_irq++;
-        if (irq_get_exclusive_handler(pio_irq)) {
-            panic("All IRQs are in use");
-        }
-    }
-    irq_add_shared_handler(pio_irq, uart1_irq_fn, PICO_SHARED_IRQ_HANDLER_DEFAULT_ORDER_PRIORITY); // Add a shared IRQ handler
-    irq_set_enabled(pio_irq, true); // Enable the IRQ
-    const uint irq_index = pio_irq - PIO0_IRQ_0 ; // Get index of the IRQ
-    pio_set_irqn_source_enabled(pio0, irq_index, static_cast<pio_interrupt_source>(pis_sm0_rx_fifo_not_empty + 0), true); // Set pio to tell us when the FIFO is NOT empty
-
-    for (uint8_t itf = 0; itf < CFG_TUD_CDC; itf++){
-        this->init_hardware_uart_data(itf);
-    }
 }
 
 void PIO_Uart::init_hardware_uart_data(uint8_t itf) {
@@ -466,14 +425,14 @@ void PIO_Uart::set_uart_pin(bool is_rx,uint8_t pin) {
 
     // disable state machine
     pio_sm_set_enabled(pio,0,false);
-    if(old_pin != 0) {
+    if(old_pin != 60) {
         // disable old pin
         gpio_init(old_pin);
         gpio_set_dir(old_pin, GPIO_IN);
     }
 
     //change to new pin
-    if(pin != 0) {
+    if(pin != 60) {
         pio_sm_set_consecutive_pindirs(pio, 0, pin, 1, false);
         pio_gpio_init(pio, pin);
         if(is_rx) {
@@ -503,10 +462,8 @@ void PIO_Uart::update_uart_functions() {
 
 uint8_t PIO_Uart::read_char(uint8_t itf) const {
     // if pin is not zero use the PIO, otherwise use hard uart
-    if(this->rx != 0){
+    if(this->rx != 60){
         io_rw_8 *rxfifo_shift = (io_rw_8*)&pio0->rxf[0] + 3;
-        while (pio_sm_is_rx_fifo_empty(pio0, 0))
-            tight_loop_contents();
         return (char)*rxfifo_shift;
     }else{
         const uart_id_t *ui = &UART_ID[itf];
@@ -517,7 +474,7 @@ uint8_t PIO_Uart::read_char(uint8_t itf) const {
 
 void PIO_Uart::write_char(uint8_t itf, char c) const {
     // if pin is not zero use the PIO, otherwise use hard uart
-    if(this->tx != 0){
+    if(this->tx != 60){
         pio_sm_put_blocking(pio1, 0, (uint32_t)c);
     }else{
         const uart_id_t *ui = &UART_ID[itf];
@@ -532,31 +489,79 @@ void PIO_Uart::set_baud(uint32_t set_baud) {
 
     double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
     //disable statemachine if not already disabled
-    if(this->rx != 0){
+    if(this->rx != 60){
         pio_sm_set_enabled(pio0,0,false);
     }
-    if(this->tx != 0){
+    if(this->tx != 60){
         pio_sm_set_enabled(pio1,0,false);
     }
     pio_sm_set_clkdiv(pio0,0,div);
     pio_sm_set_clkdiv(pio1,0,div);
 
     // reenable if it should be
-    if(this->rx != 0){
+    if(this->rx != 60){
         pio_sm_set_enabled(pio0,0,true);
     }
-    if(this->tx != 0){
+    if(this->tx != 60){
         pio_sm_set_enabled(pio1,0,true);
     }
 
 }
 
 bool PIO_Uart::is_readable(uint8_t itf) const {
-    if(this->rx != 0){
-        return pio_sm_is_rx_fifo_empty(pio0, 0);
+    bool r = false;
+    if(this->rx != 60){
+        // if its not empty, that means its readable
+         r = !pio_sm_is_rx_fifo_empty(pio0, 0);
     }else{
         const uart_id_t *ui = &UART_ID[0];
-        uart_is_readable(ui->inst);
+        r = uart_is_readable(ui->inst);
     }
-    return false;
+    return r;
+}
+
+void PIO_Uart::init() {
+    this->rx_offset = pio_add_program(pio0, &uart_rx_program);
+    this->tx_offset = pio_add_program(pio1, &uart_tx_program);
+    pio_sm_config c = uart_rx_program_get_default_config(0);
+    // Shift to right, autopush disabled
+    sm_config_set_in_shift(&c, true, false, 32);
+    // Deeper FIFO as we're not doing any TX
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    // SM transmits 1 bit per 8 execution cycles.
+    double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
+    sm_config_set_clkdiv(&c, div);
+    pio_sm_init(pio0, 0, 0, &c);
+
+    c = uart_tx_program_get_default_config(0);
+
+    // OUT shifts to right, no autopull
+    sm_config_set_out_shift(&c, true, false, 32);
+
+
+    // We only need TX, so get an 8-deep FIFO!
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_TX);
+
+    // SM transmits 1 bit per 8 execution cycles.
+    sm_config_set_clkdiv(&c, div);
+
+    pio_sm_init(pio1, 0, 0, &c);
+    pio_sm_set_enabled(pio1, 0, true);
+    int8_t pio_irq;
+    static_assert(PIO0_IRQ_1 == PIO0_IRQ_0 + 1 && PIO1_IRQ_1 == PIO1_IRQ_0 + 1);
+    pio_irq = PIO0_IRQ_0;
+    if (irq_get_exclusive_handler(pio_irq)) {
+        pio_irq++;
+        if (irq_get_exclusive_handler(pio_irq)) {
+            panic("All IRQs are in use");
+        }
+    }
+    irq_add_shared_handler(pio_irq, uart1_pio_irq_fn, PICO_SHARED_IRQ_HANDLER_DEFAULT_ORDER_PRIORITY); // Add a shared IRQ handler
+    irq_set_enabled(pio_irq, true); // Enable the IRQ
+    const uint irq_index = pio_irq - PIO0_IRQ_0 ; // Get index of the IRQ
+    pio_set_irqn_source_enabled(pio0, irq_index, static_cast<pio_interrupt_source>(pis_sm0_rx_fifo_not_empty + 0), true); // Set pio to tell us when the FIFO is NOT empty
+
+    for (uint8_t itf = 0; itf < CFG_TUD_CDC; itf++){
+        this->init_hardware_uart_data(itf);
+    }
 }
