@@ -57,19 +57,21 @@ void console_read_bytes(uint8_t itf);
 
 class PIO_Uart
 {
-    uint8_t rx;
-    uint8_t tx;
+    int8_t rx;
+    int8_t tx;
     uint32_t baud;
     uint tx_offset;
     uint rx_offset;
+    uint h_uart_irq;
+    uint p_uart_irq;
     public:
         PIO_Uart();
         void init();
-        void set_uart_pin(bool is_rx,uint8_t pin);
+        void set_uart_pin(bool is_rx,int8_t pin);
         [[nodiscard]] uint8_t read_char(uint8_t itf) const;
         void write_char(uint8_t itf, char c) const;
         void set_baud(uint32_t set_baud);
-        bool is_readable(uint8_t itf) const;
+        [[nodiscard]] bool is_readable(uint8_t itf) const;
     private:
         void update_uart_functions();
 
