@@ -20,6 +20,7 @@ extern "C" {
 #define MDIOWRITESM 0
 #define MDIO_PIN 10
 #define MDC_PIN 11
+#define PHY_RST_PIN 3
 
 #define ITF_NUM_VENDOR_0 0
 
@@ -40,6 +41,9 @@ extern "C" {
 
 #define HID_SIZE (32+5+1)
 #define BUFFER_SIZE 2560
+
+#define UART_RX_BUFFER_RING_BITS 8
+#define RX_BUFFER_SIZE (1 << UART_RX_BUFFER_RING_BITS)
 
 typedef struct {
 	uint8_t *uart_buffer;

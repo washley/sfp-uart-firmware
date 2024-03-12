@@ -10,6 +10,7 @@
 
 #include "pico/bootrom.h"
 #include "cdc_functions.h"
+#include "pico/util/queue.h"
 
 #define CON_LED_PIN 24
 #define RX_LED_PIN 23
@@ -49,31 +50,32 @@ typedef struct {
 
 void update_uart_cfg(uint8_t itf);
 void uart_write_bytes(uint8_t itf);
-void uart1_irq_fn(void);
-void uart1_pio_irq_fn();
-static inline void uart_read_bytes(uint8_t itf);
+void uart0_irq_fn();
+void uart1_irq_fn();
+void pio_irq_fn();
+void uart_read_bytes(uint8_t itf);
 void usb_cdc_process(uint8_t itf);
 void console_read_bytes(uint8_t itf);
 
 class PIO_Uart
 {
-    int8_t rx;
-    int8_t tx;
+    int8_t rx_pin, tx_pin;
+    PIO rx_pio,tx_pio;
+    uint rx_sm, rx_offset, rx_buffer_pos, rx_irq, rx_dma_channel, rx_dma_channel_reload_counter;
+    uint8_t rx_buffer[RX_BUFFER_SIZE] __attribute__((aligned(RX_BUFFER_SIZE * sizeof(uint8_t))));
     uint32_t baud;
-    uint tx_offset;
-    uint rx_offset;
-    uint h_uart_irq;
-    uint p_uart_irq;
+    uint tx_offset, h_uart_irq, p_uart_irq;
     public:
         PIO_Uart();
         void init();
+        PIO get_pio(bool is_rx);
+        uint uart_rx_available() const;
         void set_uart_pin(bool is_rx,int8_t pin);
         [[nodiscard]] uint8_t read_char(uint8_t itf) const;
         void write_char(uint8_t itf, char c) const;
         void set_baud(uint32_t set_baud);
-        [[nodiscard]] bool is_readable(uint8_t itf) const;
-    private:
-        void update_uart_functions();
+        void pio_irq();
+        [[nodiscard]] bool is_readable() const;
 
 
     void init_hardware_uart_data(uint8_t itf);

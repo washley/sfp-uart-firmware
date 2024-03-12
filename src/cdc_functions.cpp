@@ -6,16 +6,42 @@
 #include "pico/bootrom.h"
 #include "i2c_functions.h"
 
-const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","set_rx","set_tx","update_fw", "help"};
+#ifndef NDEBUG
+extern int SysprogsDebugger_SavePIOStateToBuffer(PIO pio, int mask, int flags, uint32_t inputValues);
+extern int SysprogsDebugger_StepPIOs(PIO pio, int mask, int stepCount, int overrideMask);
+#endif
+
+const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","set_rx","set_tx","rtl_reset","set_rtl_mode","set_rtl_speed","get_rtl_mode","update_fw"
+#ifndef NDEBUG
+
+
+#endif
+                         , "help"
+};
 const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
                         "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
                         "[MMD] [REGISTER] [VALUE] sets the register to value",
                         "[MMD] [REGISTER] reads the register ",
                         "[PIN] Sets the rx pin for uart",
                         "[PIN] Sets the tx pin for uart",
+                        "test function",
+                        "test function",
+                        "test function",
                         "reboots device into msc flash mode",
-                        "prints help for commands"};
-void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,cdc_i2c_set,cdc_mdio_write,cdc_mdio_read,cdc_set_rx_pin,cdc_set_tx_pin,cdc_update_fw, cdc_help};
+#ifndef NDEBUG
+
+
+#endif
+                        "prints help for commands"
+};
+void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,
+                                                           cdc_i2c_set,
+                                                           cdc_mdio_write,cdc_mdio_read,cdc_set_rx_pin,cdc_set_tx_pin,cdc_rtl_reset,cdc_set_rtl_mode,set_rtl_speed,cdc_get_rtl_mode,cdc_update_fw,
+#ifndef NDEBUG
+
+
+#endif
+                                                           cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
 size_t strnlen(const char *str, size_t max_len)
@@ -81,10 +107,6 @@ void cdc_help(uint8_t *buffer,cdc_response_t resp){
             cdc_print_to_usb(resp, "\r\n");
         }
     }
-}
-
-void cdc_test(uint8_t *buffer,cdc_response_t resp){
-    cdc_print_to_usb(resp,"Command not implemented");
 }
 
 void cdc_update_fw(uint8_t *buffer,cdc_response_t resp){
@@ -376,6 +398,210 @@ void cdc_set_rx_pin(uint8_t *buffer,cdc_response_t resp){
     uart.set_uart_pin(true,data[0]);
     cdc_print_to_usb(resp,"success\r\n");
 }
+
+void cdc_set_rtl_mode(uint8_t *buffer,cdc_response_t resp){
+    uint rtl8221b_addr = 0;
+    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,(val & 0b1111111111000000));
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
+}
+
+void set_rtl_speed(uint8_t *buffer,cdc_response_t resp){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
+    uint16_t data[300];
+    uint8_t arg_pos = 0;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    char *arg_ptr = arg_buffer;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+
+            //parse the string to a value
+            data[arg_pos] = (uint16_t)strtol(arg_buffer, NULL, 10);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 1){
+        cdc_print_to_usb(resp,"set_rtl_speed requires 1 arguments\r\n>");
+        return;
+    }
+    uint rtl8221b_addr = 0;
+    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    cdc_print_to_usb(resp," Setting 697a to ");
+    char hex[4];
+    memset(hex,0,4);
+    hex_to_str_16((val & 0b1111111111000000)+data[0],hex);
+    cdc_print_to_usb(resp,hex);
+    cdc_print_to_usb(resp," \r\n");
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,(val & 0b1111111111000000)+data[0]);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
+    switch (data[0]) {
+        case 0:
+        case 2:
+        default:
+            rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
+            break;
+        case 1:
+        case 3:
+            rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd433);
+            break;
+    }
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
+    //update compatibility value
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x75B5);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x75B5,(val & 0b1111111111111000)+0x8);
+}
+
+void cdc_rtl_reset(uint8_t *buffer,cdc_response_t resp){
+    gpio_put(PHY_RST_PIN,false);
+    sleep_ms(100);
+    gpio_put(PHY_RST_PIN,true);
+}
+
+void cdc_get_rtl_mode(uint8_t *buffer,cdc_response_t resp){
+    uint rtl8221b_addr = 0;
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    cdc_print_to_usb(resp,"Link(0x697A.15):");
+    if(val & 0x8000){
+        cdc_print_to_usb(resp," Yes\r\n");
+    }else{
+        cdc_print_to_usb(resp," No\r\n");
+    }
+    uint8_t mode = val &0b0000000000011111;
+    cdc_print_to_usb(resp,"SDS option mode(0x697A.5:0):");
+    switch(mode){
+        case 0:
+            cdc_print_to_usb(resp," 2500Base-X+SGMII\r\n");
+            break;
+        case 1:
+            cdc_print_to_usb(resp," HiSGMII+SGMII\r\n");
+            break;
+        case 2:
+            cdc_print_to_usb(resp," 2500Base-X\r\n");
+            break;
+        case 3:
+            cdc_print_to_usb(resp," HiSGMII\r\n");
+            break;
+        default:
+            cdc_print_to_usb(resp," Unknown\r\n");
+            break;
+    }
+
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6A04) & 0b0000011100000000;
+    cdc_print_to_usb(resp,"MDIO select(0x6A04.10:8):");
+    switch(val >> 8){
+        case 0b100:
+            cdc_print_to_usb(resp," SGMII\r\n");
+            break;
+        case 0b101:
+            cdc_print_to_usb(resp," HiSGMII/2500BASE-X\r\n");
+            break;
+        default:
+            cdc_print_to_usb(resp," Unknown\r\n");
+            break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x758C) & 0b0000000000000001;
+    cdc_print_to_usb(resp,"SERDES Signal Detect(0x758C.0):");
+    if(val){
+        cdc_print_to_usb(resp," Yes\r\n");
+    }else{
+        cdc_print_to_usb(resp," No\r\n");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x758D);
+    cdc_print_to_usb(resp,"SERDES Link(0x758D.3):");
+    if(val& 0b0000000000000010){
+        cdc_print_to_usb(resp," Up\r\n");
+    }else{
+        cdc_print_to_usb(resp," Down\r\n");
+    }
+    cdc_print_to_usb(resp,"SERDES All Channel OK (0x758D.2):");
+    if(val& 0b0000000000000100){
+        cdc_print_to_usb(resp," Yes\r\n");
+    }else{
+        cdc_print_to_usb(resp," No\r\n");
+    }
+    cdc_print_to_usb(resp,"SERDES Link Change (0x758D.1):");
+    if(val& 0b0000000000001000){
+        cdc_print_to_usb(resp," Up\r\n");
+    }else{
+        cdc_print_to_usb(resp," Down\r\n");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x7580) & 0b1000000000011111;
+    cdc_print_to_usb(resp,"SERDES Mode:");
+    switch(val& 0b0000000000011111){
+        case 0b00010:
+            cdc_print_to_usb(resp," SGMII\r\n");
+            break;
+        case 0b10010:
+            cdc_print_to_usb(resp," HiSGMII\r\n");
+            break;
+        case 0b10110:
+            cdc_print_to_usb(resp," 2500BASE-X\r\n");
+            break;
+        case 0b11111:
+            cdc_print_to_usb(resp," Off\r\n");
+            break;
+            break;
+        default:
+            cdc_print_to_usb(resp," Unknown\r\n");
+            break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,31,0xA434) & 0b0000011000110100;
+    cdc_print_to_usb(resp,"Eth Link:");
+    if((val& 0b0000000000000100) >> 2 == 1){
+        cdc_print_to_usb(resp," Up\r\n");
+    }else{
+        cdc_print_to_usb(resp," Down\r\n");
+    }
+    cdc_print_to_usb(resp,"Eth Mode:");
+    switch((val& 0b0000011000000000) >> 9){
+        case 0b00:
+            switch((val& 0b0000000000110000) >> 4){
+                case 0b00:
+                    cdc_print_to_usb(resp," 10M\r\n");
+                    break;
+                case 0b01:
+                    cdc_print_to_usb(resp," 100M\r\n");
+                    break;
+                case 0b10:
+                    cdc_print_to_usb(resp," 1G\r\n");
+                    break;
+                default:
+                    cdc_print_to_usb(resp," Unknown\r\n");
+                    break;
+            }
+            break;
+        case 0b01:
+            cdc_print_to_usb(resp," 2.5G\r\n");
+            break;
+        default:
+            cdc_print_to_usb(resp," Unknown\r\n");
+            break;
+    }
+}
+
 void cdc_carriage(cdc_response_t resp){
     // after we process command add a new line and a > to end to signify we can take a command
     cdc_print_to_usb(resp,"\r\n>");
@@ -473,3 +699,4 @@ void cdc_print_to_usb_len(cdc_response_t resp,const char * input_buf,uint32_t si
     mutex_exit(&resp.uart_mtx);
     uart_puts(uart0, input_buf);
 }
+

@@ -1,4 +1,5 @@
 #include <sys/cdefs.h>
+#include <valarray>
 // SPDX-License-Identifier: MIT
 /*
  * Copyright 2023 John "Whinis" Turner <e4246d8e86dbd44ab792be0a88180dcb@whinis.com>
@@ -21,13 +22,28 @@ extern "C" {
 #include "tusb.h"
 }
 
+struct gpio_default_state {
+    uint8_t pin;
+    uint8_t pull_en;
+    uint8_t pull_dir;
+};
+struct gpio_default_state default_pin_states [8] = {
+        {6,1,0}, // TX_DISABLE
+        {9,1,1}, // TX_Fault
+        {8,1,1}, // RX_LOS
+        {27,1,1}, // SDA
+        {28,1,1}, // SCL
+        {12,1,1}, // MOD_ABS
+        {2,0,0},  // RS0
+        {4,1,0}  // RS1
+};
+
 class PD_UFP_c PD_UFP;
 
 #if !defined(MIN)
 #define MIN(a, b) ((a > b) ? b : a)
 #endif /* MIN */
 
-#define GENMASK(h, l) (((~0UL) << (l)) & (~0UL >> (16 - 1 - (h))))
 
 extern uint32_t rx_pin_timeout;
 extern int rx_pin_cnt;
@@ -36,6 +52,8 @@ extern uart_data_t UART_DATA[CFG_TUD_CDC];
 extern int rx_pin_cnt;
 extern uint32_t rx_pin_timeout;
 PIO_Uart uart;
+
+extern char g_PIOStateBuffer;
 
 _Noreturn void core1_entry(void)
 {
@@ -86,6 +104,9 @@ int itf;
 
 void loop() {
     PD_UFP.run();
+    if(uart.uart_rx_available()){
+        uart_read_bytes(0);
+    }
     for (itf = 0; itf < CFG_TUD_CDC; itf++) {
         ui = &UART_ID[itf];
         update_uart_cfg(itf);
@@ -156,6 +177,22 @@ int main()
     // Set datasheet for more information on function select
     gpio_set_function(28, GPIO_FUNC_UART);
     gpio_set_function(29, GPIO_FUNC_UART);
+    gpio_set_function(3, GPIO_FUNC_UART);
+
+    //set all SFP pins
+    for (int i = 0; i < sizeof(default_pin_states); i++) {
+        gpio_init(default_pin_states[i].pin);
+        gpio_set_function(default_pin_states[i].pin,GPIO_FUNC_NULL);
+        if(default_pin_states[i].pull_en == 0){
+            gpio_disable_pulls(default_pin_states[i].pin);
+        }else{
+            if(default_pin_states[i].pull_dir==1){
+                gpio_pull_up(default_pin_states[i].pin);
+            }else{
+                gpio_pull_down(default_pin_states[i].pin);
+            }
+        }
+    }
     // Set up our UART with the required speed.
     uart_init(uart0, 115200);
 
@@ -206,12 +243,9 @@ int main()
 
     gpio_set_dir(MDIO_PIN, GPIO_OUT);
     gpio_set_dir(MDC_PIN, GPIO_OUT);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
-    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,val&GENMASK(5, 0));
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
+
+    gpio_init(PHY_RST_PIN);
+    gpio_set_dir(PHY_RST_PIN, GPIO_OUT);
 
 	multicore_launch_core1(core1_entry);
 #ifndef NDEBUG

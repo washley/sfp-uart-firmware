@@ -8,7 +8,8 @@ project(pico-sfp-uart)
 
 pico_sdk_init()
 
-
+set(SYSPROGS_PROFILER_FRAMEWORK_PATH sysprog_profiler)
+include(sysprog_profiler/sysprogs_frameworks.cmake)
 
 add_definitions( -DPICO_XOSC_STARTUP_DELAY_MULTIPLIER=64 )
 
@@ -30,6 +31,7 @@ target_include_directories(sfp_uart PUBLIC
 target_link_libraries(sfp_uart
 	hardware_flash
 	hardware_i2c
+	hardware_dma
 	pico_multicore
 	pico_stdlib
 	pico_stdio_uart
@@ -39,4 +41,5 @@ target_link_libraries(sfp_uart
 		debug pico_stdio_semihosting
 		debug hardware_exception
 )
+
 pico_add_extra_outputs(sfp_uart)

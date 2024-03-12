@@ -1,22 +1,23 @@
 //
 // Created by john on 8/7/23.
 //
-#include <ctype.h>
+#include <cctype>
 #include "uart_handler.h"
 #include "uart_tx.pio.h"
 #include "uart_rx.pio.h"
 #include "hardware/structs/clocks.h"
 #include "hardware/clocks.h"
+#include "hardware/dma.h"
 
-
-void uart0_irq_fn();
-void pio_irq_fn();
 int rx_pin_cnt =0;
+queue_t fifo;
 uart_data_t UART_DATA[CFG_TUD_CDC];
 uint32_t rx_pin_timeout;
 
+
 uint8_t cmd_buffer[BUFFER_SIZE];
 uint32_t cmd_pos = 0;
+static const uint reload_counter_ = 0xffffffff;
 
 uart_id_t UART_ID[CFG_TUD_CDC] = {
         {
@@ -259,10 +260,6 @@ void console_read_bytes(uint8_t itf) {
 void uart1_irq_fn() {
     uart_read_bytes(0);
 }
-void pio_irq_fn() {
-    pio_interrupt_clear(pio0,0);
-    uart_read_bytes(0);
-}
 
 void usb_cdc_process(uint8_t itf) {
     uart_data_t *ud = &UART_DATA[itf];
@@ -274,22 +271,17 @@ void usb_cdc_process(uint8_t itf) {
     usb_read_bytes(itf);
     usb_write_bytes(itf);
 }
-bool can_read_uart(uint8_t itf){
-    const uart_id_t *ui = &UART_ID[itf];
-    if(itf == 0){
-        return uart.is_readable(itf);
-    }else{
-        return uart_is_readable(ui->inst);
-    }
+bool can_read_uart(){
+    return uart.is_readable();
 }
 
 void uart_read_bytes(uint8_t itf) {
     uart_data_t *ud = &UART_DATA[itf];
     const uart_id_t *ui = &UART_ID[itf];
-    if (can_read_uart(itf)) {
+    if (can_read_uart()) {
         mutex_enter_blocking(&ud->uart_mtx);
 
-        while (can_read_uart(itf) &&
+        while (can_read_uart() &&
                (ud->uart_pos < BUFFER_SIZE)) {
             if(rx_pin_cnt > 5){
                 gpio_xor_mask(1 << ui->rx_led_pin);
@@ -350,9 +342,14 @@ static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin)
 }
 
 PIO_Uart::PIO_Uart() {
-    this->rx = -1;
-    this->tx = -1;
+    this->rx_pin = 7;
+    this->tx_pin = 2;
     this->baud = 115200;
+}
+
+void pio_irq_fn() {
+    uart.pio_irq();
+    pio_interrupt_clear(uart.get_pio(true),UART_ID[0].irq);
 }
 
 void PIO_Uart::init_hardware_uart_data(uint8_t itf) {
@@ -419,7 +416,7 @@ void PIO_Uart::init_hardware_uart_data(uint8_t itf) {
 
 void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
     PIO pio = pio0;
-    int8_t old_pin = this->rx;
+    int8_t old_pin = this->rx_pin;
 
     //disable interrupts while changing pins for receive
     if(is_rx) {
@@ -429,7 +426,7 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
 
     if(!is_rx){
         pio = pio1;
-        old_pin = this->tx;
+        old_pin = this->tx_pin;
     }
     int8_t new_pin = -1;
 
@@ -458,9 +455,9 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
     }
     // set the pin in the class
     if(is_rx){
-        this->rx = new_pin;
+        this->rx_pin = new_pin;
     }else{
-        this->tx = new_pin;
+        this->tx_pin = new_pin;
     }
 
     //change to new pin
@@ -497,15 +494,12 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
     }
 }
 
-void PIO_Uart::update_uart_functions() {
-
-}
-
 uint8_t PIO_Uart::read_char(uint8_t itf) const {
     // if pin is not zero use the PIO, otherwise use hard uart
-    if(this->rx != -1){
-        io_rw_8 *rxfifo_shift = (io_rw_8*)&pio0->rxf[0] + 3;
-        return (char)*rxfifo_shift;
+    if(this->rx_pin != -1){
+        uint8_t c;
+        if (queue_try_remove(&fifo, &c)) return c;
+        return 0;
     }else{
         const uart_id_t *ui = &UART_ID[itf];
         return uart_getc(ui->inst);
@@ -515,12 +509,7 @@ uint8_t PIO_Uart::read_char(uint8_t itf) const {
 
 void PIO_Uart::write_char(uint8_t itf, char c) const {
     // if pin is not zero use the PIO, otherwise use hard uart
-    if(this->tx != -1){
-        pio_sm_put_blocking(pio1, 0, (uint32_t)c);
-    }else{
-        const uart_id_t *ui = &UART_ID[itf];
-        uart_putc_raw(ui->inst,c);
-    }
+    pio_sm_put_blocking(pio1, 0, (uint32_t)c);
 }
 
 void PIO_Uart::set_baud(uint32_t set_baud) {
@@ -530,51 +519,87 @@ void PIO_Uart::set_baud(uint32_t set_baud) {
 
     double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
     //disable statemachine if not already disabled
-    if(this->rx != -1){
-        pio_sm_set_enabled(pio0,0,false);
-        irq_set_enabled(this->p_uart_irq, false);
-    }
-    if(this->tx != -1){
-        pio_sm_set_enabled(pio1,0,false);
-    }
+    pio_sm_set_enabled(pio0,0,false);
+    irq_set_enabled(this->p_uart_irq, false);
+    pio_sm_set_enabled(pio1,0,false);
     pio_sm_set_clkdiv(pio0,0,div);
     pio_sm_set_clkdiv(pio1,0,div);
 
     // reenable if it should be
-    if(this->rx != -1){
-        pio_sm_set_enabled(pio0,0,true);
-        irq_set_enabled(this->p_uart_irq, true);
-    }
-    if(this->tx != -1){
-        pio_sm_set_enabled(pio1,0,true);
-    }
+    pio_sm_set_enabled(pio0,0,true);
+    irq_set_enabled(this->p_uart_irq, true);
+    pio_sm_set_enabled(pio1,0,true);
 
 }
 
-bool PIO_Uart::is_readable(uint8_t itf) const {
-    bool r = false;
-    if(this->rx != -1){
-        // if its not empty, that means its readable
-         r = !pio_sm_is_rx_fifo_empty(pio0, 0);
-    }else{
-        const uart_id_t *ui = &UART_ID[0];
-        r = uart_is_readable(ui->inst);
-    }
-    return r;
+bool PIO_Uart::is_readable() const {
+    return uart.uart_rx_available();
 }
 
 void PIO_Uart::init() {
-    ///SETUP RX PIO
-    this->rx_offset = pio_add_program(pio0, &uart_rx_program);
-    pio_sm_config c_rx = uart_rx_program_get_default_config(this->rx_offset);
+    ///SETUP RX PIO and DMA RING BUFFER
+    //configure rx pin
+    gpio_set_dir(this->rx_pin,false);
+    pio_gpio_init(this->rx_pio, this->rx_pin);
+    gpio_pull_up(this->rx_pin);
+
+    // get PIO statemachine
+    this->rx_sm = pio_claim_unused_sm(this->rx_pio, true);
+
+    // upload PIO
+    this->rx_offset = pio_add_program(this->rx_pio, &uart_rx_program);
+
+    // set PIO config
+    pio_sm_config pio_config = uart_rx_program_get_default_config(this->rx_offset);
+
+    sm_config_set_in_pins(&pio_config, this->rx_pin);
+    sm_config_set_jmp_pin(&pio_config, this->rx_pin);
+
     // Shift to right, autopush disabled
-    sm_config_set_in_shift(&c_rx, true, false, 32);
-    // Deeper FIFO as we're not doing any TX
-    sm_config_set_fifo_join(&c_rx, PIO_FIFO_JOIN_RX);
+    sm_config_set_in_shift(&pio_config, true, false, 32);
+    sm_config_set_fifo_join(&pio_config, PIO_FIFO_JOIN_RX);
+
     // SM transmits 1 bit per 8 execution cycles.
-    double div = (double)clock_get_hz(clk_sys) / (8 * this->baud);
-    sm_config_set_clkdiv(&c_rx, div);
-    pio_sm_init(pio0, 0, 0, &c_rx);
+    float div = (float)clock_get_hz(clk_sys) / (8 * this->baud);
+    sm_config_set_clkdiv(&pio_config, div);
+
+
+    pio_sm_init(this->rx_pio, this->rx_sm, this->rx_offset, &pio_config);
+
+    // init dma reload counter
+    this->rx_dma_channel_reload_counter = dma_claim_unused_channel(true);
+    this->rx_dma_channel = dma_claim_unused_channel(true);
+    dma_channel_config config_dma_channel_reload_counter = dma_channel_get_default_config(this->rx_dma_channel_reload_counter);
+    channel_config_set_transfer_data_size(&config_dma_channel_reload_counter, DMA_SIZE_32);
+    channel_config_set_write_increment(&config_dma_channel_reload_counter, false);
+    channel_config_set_read_increment(&config_dma_channel_reload_counter, false);
+    dma_channel_configure(
+            this->rx_dma_channel_reload_counter,
+            &config_dma_channel_reload_counter,
+            &dma_hw->ch[this->rx_dma_channel].al1_transfer_count_trig, // write address
+            &reload_counter_,                                  // read address
+            1,
+            false);
+
+    // init dma buffer
+    dma_channel_config config_dma = dma_channel_get_default_config(this->rx_dma_channel);
+    channel_config_set_transfer_data_size(&config_dma, DMA_SIZE_8);
+    channel_config_set_ring(&config_dma, true, UART_RX_BUFFER_RING_BITS);
+    channel_config_set_write_increment(&config_dma, true);
+    channel_config_set_read_increment(&config_dma, false);
+    channel_config_set_dreq(&config_dma, pio_get_dreq(this->rx_pio, this->rx_sm, false));
+    channel_config_set_chain_to(&config_dma, this->rx_dma_channel_reload_counter);
+    dma_channel_configure(
+            this->rx_dma_channel,
+            &config_dma,
+            &rx_buffer,                     // write address
+            (uint8_t *)&pio0->rxf[0] + 3, // read address
+            0xffffffff,
+            false);
+
+    dma_channel_start(this->rx_dma_channel);
+    pio_sm_set_enabled(this->rx_pio, this->rx_sm, true);
+
     static_assert(PIO0_IRQ_1 == PIO0_IRQ_0 + 1 && PIO1_IRQ_1 == PIO1_IRQ_0 + 1);
     this->p_uart_irq = PIO0_IRQ_0;
     if (irq_get_exclusive_handler(this->p_uart_irq)) {
@@ -583,13 +608,14 @@ void PIO_Uart::init() {
             panic("All IRQs are in use");
         }
     }
-    irq_set_exclusive_handler(this->p_uart_irq, pio_irq_fn); // Add a shared IRQ handler
     pio_set_irq0_source_enabled(pio0,pis_sm0_rx_fifo_not_empty, true); // Set pio to tell us when the FIFO is NOT empty
-    irq_set_enabled(this->p_uart_irq, false); // make sure irq is disabled
+    pio_interrupt_clear(this->rx_pio, UART_RX_IRQ_NUM);
+    irq_set_exclusive_handler(this->p_uart_irq, pio_irq_fn);
+    irq_set_enabled(this->p_uart_irq, true);
 
 
     /// SETUP TX PIO
-    this->tx_offset = pio_add_program(pio1, &uart_tx_program);
+    this->tx_offset = pio_add_program(this->tx_pio, &uart_tx_program);
     pio_sm_config c_tx = uart_tx_program_get_default_config(this->tx_offset);
 
     // OUT shifts to right, no autopull
@@ -601,10 +627,31 @@ void PIO_Uart::init() {
     // SM transmits 1 bit per 8 execution cycles.
     sm_config_set_clkdiv(&c_tx, div);
 
-    pio_sm_init(pio1, 0, 0, &c_tx);
-    pio_sm_set_enabled(pio1, 0, true);
+    pio_sm_init(this->tx_pio, 0, 0, &c_tx);
+    pio_sm_set_enabled(this->tx_pio, 0, false);
 
     for (uint8_t itf = 0; itf < CFG_TUD_CDC; itf++){
         this->init_hardware_uart_data(itf);
     }
+}
+
+void PIO_Uart::pio_irq() {
+    while(this->uart_rx_available()) {
+        uart_read_bytes(0);
+    }
+}
+
+uint PIO_Uart::uart_rx_available() const
+{
+    uint available = 0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count - this->rx_buffer_pos;
+    if (available > RX_BUFFER_SIZE)
+        available = RX_BUFFER_SIZE;
+    return available;
+}
+
+PIO PIO_Uart::get_pio(bool is_rx) {
+    if(is_rx)
+        return this->rx_pio;
+    else
+        return this->tx_pio;
 }
