@@ -45,18 +45,32 @@ _Noreturn void core1_entry()
 	tusb_init();
     console_print("core2");
     core1 = true;
+    console_print("enter core2 loop");
 	while (true) {
 		int con = 0;
 
 		tud_task();
+        console_print("core2 loop");
         PD_UFP.run(); // Power Delivery on Core 2
         if (tud_cdc_n_connected(0)) {
             con = 1;
-            usb_cdc_uart_process();
+            //usb_cdc_uart_process();
             gpio_put(UART_ID.con_led_pin, con);
         }
-        usb_cdc_console_process();
+       //usb_cdc_console_process();
 	}
+}
+int itf;
+
+void loop() {
+    uart.process();
+    rx_pin_timeout++;
+//    console_print("core 1 loop");
+    if (rx_pin_timeout > 5000) {
+        rx_pin_cnt = 0;
+        rx_pin_timeout = 0;
+        gpio_put(UART_ID.rx_led_pin, false);
+    }
 }
 #ifdef NDEBUG
 void debug_print(const char* request) {}
@@ -76,33 +90,15 @@ void console_print(const char * input,bool new_line) {
             .uart_pos=&UART_DATA.uart_pos,
             .uart_mtx=UART_DATA.uart_mtx,
     };
-    if(core1) {
-        cdc_print_to_usb(resp, input);
-    }
+//    if(core1) {
+//        cdc_print_to_usb(resp, input);
+//    }
     uart_puts(uart0, input);
     if(new_line){
-        if(core1) {
-            cdc_print_to_usb(resp, "\r\n");
-        }
+//        if(core1) {
+//            cdc_print_to_usb(resp, "\r\n");
+//        }
         uart_puts(uart0, "\r\n");
-    }
-}
-
-const uart_id_t *ui = nullptr;
-int itf;
-
-void loop() {
-    if(uart.can_read_uart()){
-        uart_read_bytes();
-    }
-    for (itf = 0; itf < CFG_TUD_CDC; itf++) {
-        uart.process();
-        rx_pin_timeout++;
-        if (rx_pin_timeout > 5000) {
-            rx_pin_cnt = 0;
-            rx_pin_timeout = 0;
-            gpio_put(UART_ID.rx_led_pin, false);
-        }
     }
 }
 
@@ -163,6 +159,9 @@ int main()
 
     console_print("MDIO Started");
 
+
+    uart.set_gpio_state();
+    console_print("SFP Pins Set");
     // Reset second core to prevent lockup in debug. And wait
 	multicore_reset_core1();
     sleep_ms(50);
@@ -170,7 +169,7 @@ int main()
 	multicore_launch_core1(core1_entry);
     console_print("core 2 Started");
 	while (true) {
-//        loop();
+        loop();
 	}
 
 	return 0;

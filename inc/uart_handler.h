@@ -40,49 +40,53 @@ typedef struct {
     uint8_t uart_buffer[BUFFER_SIZE];
     uint32_t uart_pos;
     mutex_t uart_mtx;
-    uint8_t usb_buffer[BUFFER_SIZE];
-    uint32_t usb_pos;
     mutex_t usb_mtx;
 } uart_data_t;
 
-
-
 void update_uart_cfg();
-void uart_write_bytes();
-void uart1_irq_fn();
 void pio_irq_fn();
+void dma_irq_fn();
 void uart_read_bytes();
-void usb_cdc_uart_process();
 
 class PIO_Uart
 {
     int8_t rx_pin, tx_pin;
-    PIO rx_pio,tx_pio;
-    uint rx_sm, rx_offset, rx_buffer_pos, rx_irq, rx_dma_channel, rx_dma_channel_reload_counter;
-    uint8_t rx_buffer[RX_BUFFER_SIZE] __attribute__((aligned(RX_BUFFER_SIZE * sizeof(uint8_t))));
+    PIO rx_pio{},tx_pio{};
+    uint rx_sm{},tx_sm{}, rx_offset{}, rx_buffer_pos{}, rx_irq{}, rx_dma_channel{}, rx_dma_channel_reload_counter{};
+    uint8_t rx_buffer[RX_BUFFER_SIZE] __attribute__((aligned(RX_BUFFER_SIZE * sizeof(uint8_t)))){};
     uint32_t baud;
-    uint tx_offset, h_uart_irq, p_uart_irq;
+    uint tx_offset{}, h_uart_irq{}, p_uart_irq{}, p_dma_irq{};
+
     struct gpio_default_state default_pin_states [8] = {
-            {6,1,0}, // TX_DISABLE
-            {9,1,1}, // TX_Fault
-            {8,1,1}, // RX_LOS
-            {27,1,1}, // SDA
-            {28,1,1}, // SCL
-            {12,1,1}, // MOD_ABS
-            {2,1,0},  // RS0
-            {4,1,0}  // RS1
+            {4,1,0}, // TX_DISABLE( SFP 3)
+            {7,1,1}, // TX_Fault ( SFP 2)
+            {6,1,1}, // RX_LOS ( SFP 8)
+            {16,1,1}, // SDA ( SFP 4)
+            {17,1,1}, // SCL ( SFP 5)
+            {9,1,1}, // MOD_ABS ( SFP 6)
+            {0,1,0},  // RS0 ( SFP 7)
+            {2,1,0}  // RS1 ( SFP 9)
     };
+
     public:
         PIO_Uart();
         void init();
         void set_uart_pin(bool is_rx,int8_t pin);
-        void set_gpio_state(uint8_t pin);
+        void set_gpio_state(int8_t pin=-1);
         void set_baud(uint32_t set_baud);
-        void write_char(uint8_t);
-        bool can_read_uart();
-        uint8_t read_char();
-        PIO get_pio(bool is_rx);
-    void process();
+        [[nodiscard]] PIO get_pio(bool is_rx) const{if(is_rx){return rx_pio;}else{return tx_pio;}}
+        [[nodiscard]] uint get_sm(bool is_rx) const{if(is_rx){return rx_sm;}else{return tx_sm;}}
+        void process();
+        void uart_rx_irq();
+        void dma_irq();
+
+    private:
+        void uart_write_usb_bytes();
+        uint8_t uart_rx_read();
+        bool uart_rx_overflow() const;
+        uint can_read_uart();
+        void uart_read_usb_bytes();
+        bool valid_gpio_state(uint8_t pin);
 
 };
 

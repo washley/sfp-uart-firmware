@@ -75,9 +75,6 @@ uint16_t cmd_pos=0;
 void usb_console_read_bytes()
 {
     uint32_t len = tud_cdc_n_available(1);
-    char buffer [50];
-    sprintf(buffer, "cdc data is %lu", len);
-    console_print(buffer);
     if (len &&
         mutex_try_enter(&CONSOLE_DATA.usb_mtx, nullptr)) {
         len = MIN(len, BUFFER_SIZE - CONSOLE_DATA.usb_pos);
