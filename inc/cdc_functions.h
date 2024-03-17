@@ -17,6 +17,23 @@ extern "C" {
 #include "mdio.h"
 #include "uart_handler.h"
 
+typedef struct {
+    cdc_line_coding_t usb_lc;
+    cdc_line_coding_t uart_lc;
+    mutex_t lc_mtx;
+    uint8_t uart_buffer[CDC_BUFFER_SIZE];
+    uint32_t uart_pos;
+    mutex_t uart_mtx;
+    uint8_t usb_buffer[128];
+    uint32_t usb_pos;
+    mutex_t usb_mtx;
+} console_data_t;
+
+
+void usb_console_read_bytes();
+void usb_console_write_bytes();
+void usb_cdc_console_process();
+void console_read_bytes();
 
 void cdc_run_command(uint8_t *buffer,cdc_response_t resp);
 void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp);
@@ -32,6 +49,9 @@ void cdc_update_fw(uint8_t *buffer,cdc_response_t resp);
 void cdc_help(uint8_t *buffer,cdc_response_t resp);
 void cdc_set_rtl_mode(uint8_t *buffer,cdc_response_t resp);
 void cdc_get_rtl_mode(uint8_t *buffer,cdc_response_t resp);
+void cdc_gdisable_pull(uint8_t *buffer,cdc_response_t resp);
+void cdc_gpull_dir(uint8_t *buffer,cdc_response_t resp);
+void cdc_gstate(uint8_t *buffer,cdc_response_t resp);
 void cdc_test(uint8_t *buffer,cdc_response_t resp);
 void cdc_carriage(cdc_response_t resp);
 void cdc_print_to_usb(cdc_response_t resp,const char * input_buf);

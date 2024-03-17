@@ -23,7 +23,6 @@
 
 
 typedef struct {
-    uint8_t internal;
     uart_inst_t *const inst;
     uint irq;
     void *irq_fn;
@@ -48,14 +47,12 @@ typedef struct {
 
 
 
-void update_uart_cfg(uint8_t itf);
-void uart_write_bytes(uint8_t itf);
-void uart0_irq_fn();
+void update_uart_cfg();
+void uart_write_bytes();
 void uart1_irq_fn();
 void pio_irq_fn();
-void uart_read_bytes(uint8_t itf);
-void usb_cdc_process(uint8_t itf);
-void console_read_bytes(uint8_t itf);
+void uart_read_bytes();
+void usb_cdc_uart_process();
 
 class PIO_Uart
 {
@@ -65,20 +62,28 @@ class PIO_Uart
     uint8_t rx_buffer[RX_BUFFER_SIZE] __attribute__((aligned(RX_BUFFER_SIZE * sizeof(uint8_t))));
     uint32_t baud;
     uint tx_offset, h_uart_irq, p_uart_irq;
+    struct gpio_default_state default_pin_states [8] = {
+            {6,1,0}, // TX_DISABLE
+            {9,1,1}, // TX_Fault
+            {8,1,1}, // RX_LOS
+            {27,1,1}, // SDA
+            {28,1,1}, // SCL
+            {12,1,1}, // MOD_ABS
+            {2,1,0},  // RS0
+            {4,1,0}  // RS1
+    };
     public:
         PIO_Uart();
         void init();
-        PIO get_pio(bool is_rx);
-        uint uart_rx_available() const;
         void set_uart_pin(bool is_rx,int8_t pin);
-        [[nodiscard]] uint8_t read_char(uint8_t itf) const;
-        void write_char(uint8_t itf, char c) const;
+        void set_gpio_state(uint8_t pin);
         void set_baud(uint32_t set_baud);
-        void pio_irq();
-        [[nodiscard]] bool is_readable() const;
+        void write_char(uint8_t);
+        bool can_read_uart();
+        uint8_t read_char();
+        PIO get_pio(bool is_rx);
+    void process();
 
-
-    void init_hardware_uart_data(uint8_t itf);
 };
 
 extern PIO_Uart uart;

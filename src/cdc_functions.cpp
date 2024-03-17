@@ -3,15 +3,24 @@
 #include "pico/stdio.h"
 #include <cstdio>
 #include <cstdlib>
+#include <cctype>
 #include "pico/bootrom.h"
 #include "i2c_functions.h"
 
-#ifndef NDEBUG
-extern int SysprogsDebugger_SavePIOStateToBuffer(PIO pio, int mask, int flags, uint32_t inputValues);
-extern int SysprogsDebugger_StepPIOs(PIO pio, int mask, int stepCount, int overrideMask);
-#endif
-
-const char * cmds [] = { "i2cget","i2cset","mdio_write","mdio_read","set_rx","set_tx","rtl_reset","set_rtl_mode","set_rtl_speed","get_rtl_mode","update_fw"
+const char * cmds [] = { "i2cget",
+                         "i2cset",
+                         "mdio_write",
+                         "mdio_read",
+                         "set_rx",
+                         "set_tx",
+                         "rtl_reset",
+                         "set_rtl_mode",
+                         "set_rtl_speed",
+                         "get_rtl_mode",
+                         "update_fw",
+                         "gdisable_pull",
+                         "set_gpull_en",
+                         "gstate"
 #ifndef NDEBUG
 
 
@@ -28,6 +37,9 @@ const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or mor
                         "test function",
                         "test function",
                         "reboots device into msc flash mode",
+                              "test function",
+                              "test function",
+                              "test function",
 #ifndef NDEBUG
 
 
@@ -36,13 +48,176 @@ const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or mor
 };
 void (*func_ptr[])(uint8_t *buffer,cdc_response_t resp) = {cdc_i2c_get,
                                                            cdc_i2c_set,
-                                                           cdc_mdio_write,cdc_mdio_read,cdc_set_rx_pin,cdc_set_tx_pin,cdc_rtl_reset,cdc_set_rtl_mode,set_rtl_speed,cdc_get_rtl_mode,cdc_update_fw,
+                                                           cdc_mdio_write,
+                                                           cdc_mdio_read,
+                                                           cdc_set_rx_pin,
+                                                           cdc_set_tx_pin,
+                                                           cdc_rtl_reset,
+                                                           cdc_set_rtl_mode,
+                                                           set_rtl_speed,
+                                                           cdc_get_rtl_mode,
+                                                           cdc_update_fw,
+                                                           cdc_gdisable_pull,
+                                                           cdc_gpull_dir,
+                                                           cdc_gstate,
 #ifndef NDEBUG
 
 
 #endif
                                                            cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
+
+console_data_t CONSOLE_DATA;
+uint8_t cmd_buffer[BUFFER_SIZE];
+uint16_t cmd_pos=0;
+
+
+void usb_console_read_bytes()
+{
+    uint32_t len = tud_cdc_n_available(1);
+    char buffer [50];
+    sprintf(buffer, "cdc data is %lu", len);
+    console_print(buffer);
+    if (len &&
+        mutex_try_enter(&CONSOLE_DATA.usb_mtx, nullptr)) {
+        len = MIN(len, BUFFER_SIZE - CONSOLE_DATA.usb_pos);
+        if (len) {
+            uint32_t count;
+            // console is always on 1
+            count = tud_cdc_n_read(1, &CONSOLE_DATA.usb_buffer[CONSOLE_DATA.usb_pos], len);
+            CONSOLE_DATA.usb_pos += count;
+        }
+        mutex_exit(&CONSOLE_DATA.usb_mtx);
+    }
+}
+
+void usb_console_write_bytes()
+{
+
+    if (CONSOLE_DATA.uart_pos &&
+        mutex_try_enter(&CONSOLE_DATA.uart_mtx, nullptr)) {
+        uint32_t count;
+
+        count = tud_cdc_n_write(1, CONSOLE_DATA.uart_buffer, CONSOLE_DATA.uart_pos);
+        if (count < CONSOLE_DATA.uart_pos)
+            memmove(CONSOLE_DATA.uart_buffer, &CONSOLE_DATA.uart_buffer[count],
+                    CONSOLE_DATA.uart_pos - count);
+        CONSOLE_DATA.uart_pos -= count;
+
+        mutex_exit(&CONSOLE_DATA.uart_mtx);
+
+        if (count)
+            tud_cdc_n_write_flush(1);
+    }
+}
+
+void usb_cdc_console_process() {
+    mutex_enter_blocking(&CONSOLE_DATA.lc_mtx);
+    tud_cdc_n_get_line_coding(1, &CONSOLE_DATA.usb_lc);
+    if(CONSOLE_DATA.usb_lc.bit_rate == PICO_STDIO_USB_RESET_MAGIC_BAUD_RATE){
+        reset_usb_boot(0, PICO_STDIO_USB_RESET_BOOTSEL_INTERFACE_DISABLE_MASK);
+    }
+    mutex_exit(&CONSOLE_DATA.lc_mtx);
+    usb_console_read_bytes();
+    usb_console_write_bytes();
+}
+
+void console_read_bytes() {
+    //create some buffers to store the console data
+    uint8_t cmd_changed = 0;
+    //if there is console data and we can grab the mutex
+    const cdc_response_t resp ={
+            .uart_buffer = CONSOLE_DATA.uart_buffer,
+            .uart_pos=&CONSOLE_DATA.uart_pos,
+            .uart_mtx=CONSOLE_DATA.uart_mtx,
+    };
+    if (CONSOLE_DATA.usb_pos &&
+        mutex_try_enter(&CONSOLE_DATA.usb_mtx, nullptr)) {
+        uint32_t count = 0;
+        //copy the console data to command and output buffer and reset counter
+        memmove(&cmd_buffer[cmd_pos], &CONSOLE_DATA.usb_buffer,
+                CONSOLE_DATA.usb_pos);
+        mutex_enter_blocking(&CONSOLE_DATA.uart_mtx);
+        int i = 0;
+        uint8_t *ptr = CONSOLE_DATA.usb_buffer;
+        if(*ptr==127){ //sometimes backspace looks like delete.
+            *ptr=8;
+        }
+        while (i < CONSOLE_DATA.usb_pos)
+        {
+            //we only want alphanumeric, backspace, space, and new line
+            if (
+                    (*ptr == 8)
+                    ||(*ptr == 13)
+                    ||(*ptr == 32)
+                    ||(*ptr > 47 && *ptr < 58)
+                    ||(*ptr > 64 && *ptr < 91)
+                    ||(*ptr > 94 && *ptr < 123))
+            {
+                cmd_buffer[i+cmd_pos] = *ptr;  //load the command into
+                i++;
+            }
+            ptr++;
+
+            if (isspace(*ptr) || *ptr == '\r') //we have a space or enter so command is done
+                break;
+        }
+        memmove(&CONSOLE_DATA.uart_buffer[CONSOLE_DATA.uart_pos],CONSOLE_DATA.usb_buffer,CONSOLE_DATA.usb_pos);
+        CONSOLE_DATA.uart_pos += CONSOLE_DATA.usb_pos;
+        // If there is a backspace as the next character
+        if(CONSOLE_DATA.usb_buffer[CONSOLE_DATA.usb_pos-1] == 8){
+            // If there is atleast one character in the command buffer
+            if(cmd_pos > 0) {
+                // add a space and another backspace, backspace moves
+                // the cursor back one, space removes the character
+                // then we move it back one again
+                CONSOLE_DATA.uart_buffer[CONSOLE_DATA.uart_pos] = 32;
+                CONSOLE_DATA.uart_buffer[CONSOLE_DATA.uart_pos + 1] = 8;
+                CONSOLE_DATA.uart_pos += 2;
+            }else{
+                // else, don't echo back the backspace character
+                CONSOLE_DATA.uart_buffer[CONSOLE_DATA.uart_pos-1] = 0;
+            }
+        }
+        mutex_exit(&CONSOLE_DATA.uart_mtx);
+        cmd_pos += CONSOLE_DATA.usb_pos;
+        cmd_changed = 1;
+        CONSOLE_DATA.usb_pos = 0;
+        // make sure command buffer ends with null terminator
+        cmd_buffer[cmd_pos + 1] = 0;
+        mutex_exit(&CONSOLE_DATA.usb_mtx);
+    }
+    if (cmd_changed ){
+        uint32_t count = 0;
+        // loop through received buffer looking for command, Grab write buffer mutex
+        while (count < cmd_pos && count < BUFFER_SIZE) {
+            // We received a backspace
+            if(cmd_buffer[count] == 8){
+                // Clear it from, the command buffer
+                cmd_buffer[count] = 0;
+                // if we have atleast 1 extra character then output a space on the buffer
+                if(count>0){
+                    cmd_buffer[count-1] = 0;
+                    cmd_pos -= 2;
+                }else{
+                    cmd_pos = 0;
+                }
+                break;
+            }
+            // if we get a carriage return then end search
+            if(cmd_buffer[count] == 13 && cmd_pos >0){
+                cdc_run_command(cmd_buffer,resp);
+                cmd_pos = 0;
+                break;
+            }
+            count++;
+        }
+        if(cmd_buffer[count] == 13){
+            // after we process command add a new line and a > to end to signify we can take a command
+            cdc_carriage(resp);
+        }
+    }
+}
 
 size_t strnlen(const char *str, size_t max_len)
 {
@@ -397,6 +572,150 @@ void cdc_set_rx_pin(uint8_t *buffer,cdc_response_t resp){
     }
     uart.set_uart_pin(true,data[0]);
     cdc_print_to_usb(resp,"success\r\n");
+}
+void cdc_gdisable_pull(uint8_t *buffer,cdc_response_t resp){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
+    uint16_t data[300];
+    uint8_t arg_pos = 0;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    char *arg_ptr = arg_buffer;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+
+            //parse the string to a value
+            data[arg_pos] = (uint16_t)strtol(arg_buffer, NULL, 10);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 1){
+        cdc_print_to_usb(resp,"set_rx requires 2 arguments\r\n>");
+        return;
+    }
+    gpio_disable_pulls(data[0]);
+    cdc_print_to_usb(resp,"success\r\n");
+}
+void cdc_gpull_dir(uint8_t *buffer,cdc_response_t resp){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
+    uint16_t data[300];
+    uint8_t arg_pos = 0;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    char *arg_ptr = arg_buffer;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+
+            //parse the string to a value
+            data[arg_pos] = (uint16_t)strtol(arg_buffer, NULL, 10);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 2){
+        cdc_print_to_usb(resp,"set_rx requires 1 arguments\r\n>");
+        return;
+    }
+    gpio_disable_pulls(data[0]);
+    if(data[1]==1){
+        gpio_pull_up(data[0]);
+    }else{
+        gpio_pull_down(data[0]);
+    }
+    cdc_print_to_usb(resp,"success\r\n");
+}
+void cdc_gstate(uint8_t *buffer,cdc_response_t resp){
+    uint32_t count = 0;
+    char arg_buffer[BUFFER_SIZE] = {0};
+    uint16_t data[300];
+    uint8_t arg_pos = 0;
+    bool skip = true;
+    uint8_t *ptr = buffer;
+    char *arg_ptr = arg_buffer;
+    while (count < BUFFER_SIZE) {
+        if(*ptr == 32 || *ptr == 0 || *ptr == 13){
+            if(skip){ //we need to skip the first space which is infact the command itself
+                skip = false;
+                ptr++;
+                count++;
+                continue;
+            }
+            *arg_ptr = 0;
+
+            //parse the string to a value
+            data[arg_pos] = (uint16_t)strtol(arg_buffer, NULL, 10);
+            arg_pos+=1;
+            arg_ptr = arg_buffer;
+        }
+        if(*ptr == 0 || *ptr == 13){
+            break;
+        }
+        if(!skip) {
+            *arg_ptr = *ptr;
+            arg_ptr++;
+        }
+        ptr++;
+        count++;
+    }
+    if(arg_pos < 1){
+        cdc_print_to_usb(resp,"set_rx requires 1 arguments\r\n>");
+        return;
+    }
+    cdc_print_to_usb(resp,"GPIO_FUNC:");
+    char str[10];
+    // sprintf() to print num to str buffer
+    sprintf(str, "%d", gpio_get_function(data[0]));
+    cdc_print_to_usb(resp,str);
+    cdc_print_to_usb(resp,"\r\n");
+    cdc_print_to_usb(resp,"GPIO_OUT:");
+    // sprintf() to print num to str buffer
+    sprintf(str, "%d", gpio_get_out_level(data[0]));
+    cdc_print_to_usb(resp,str);
+    cdc_print_to_usb(resp,"\r\n");
+    cdc_print_to_usb(resp,"GPIO_DIR:");
+    // sprintf() to print num to str buffer
+    sprintf(str, "%d", gpio_get_dir(data[0]));
+    cdc_print_to_usb(resp,str);
+    cdc_print_to_usb(resp,"\r\n");
+    cdc_print_to_usb(resp,"GPIO_DRIVE:");
+    // sprintf() to print num to str buffer
+    sprintf(str, "%d", gpio_get_drive_strength(data[0]));
+    cdc_print_to_usb(resp,str);
+    cdc_print_to_usb(resp,"\r\n");
 }
 
 void cdc_set_rtl_mode(uint8_t *buffer,cdc_response_t resp){
