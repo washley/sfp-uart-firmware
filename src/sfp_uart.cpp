@@ -43,21 +43,27 @@ extern char g_PIOStateBuffer;
 _Noreturn void core1_entry()
 {
 	tusb_init();
-    console_print("core2");
+    debug_print("core2");
     core1 = true;
-    console_print("enter core2 loop");
+    debug_print("enter core2 loop");
+    cdc_init();
+    int con = 0;
 	while (true) {
-		int con = 0;
-
 		tud_task();
-        console_print("core2 loop");
         PD_UFP.run(); // Power Delivery on Core 2
-        if (tud_cdc_n_connected(0)) {
+        if (tud_cdc_n_connected(1)) {
             con = 1;
-            //usb_cdc_uart_process();
-            gpio_put(UART_ID.con_led_pin, con);
+            usb_cdc_console_process();
+        }else{
+            con = 0;
         }
-       //usb_cdc_console_process();
+        if(gpio_get_out_level(UART_ID.con_led_pin)!= con) {
+            gpio_put(UART_ID.con_led_pin, con);
+            if(con)
+                debug_print("CDC Console Connected");
+            else
+                debug_print("CDC Console Disconnected");
+        }
 	}
 }
 int itf;
@@ -118,7 +124,13 @@ int main()
     gpio_set_function(HW_UART_TX, GPIO_FUNC_UART);
     // Set up our UART with the required speed.
     uart_init(uart0, 115200);
-    console_print("\033c");
+    // Clear the screen with
+    // Esc     the ASCII Escape character, value 0x1B.
+    // [       the ASCII left square brace character, value 0x5B.
+    // 2       the ASCII character for numeral 2, value 0x32.
+    // J       the ASCII character for the letter J, value 0x4A.
+    static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
+    console_print(clear);
     console_print("Initializing");
     // Initiate I2c for screen and USB power delivery
     gpio_init(PD_I2C_SDA);
@@ -156,18 +168,21 @@ int main()
 
     gpio_init(PHY_RST_PIN);
     gpio_set_dir(PHY_RST_PIN, GPIO_OUT);
+    gpio_put(PHY_RST_PIN,true);
 
     console_print("MDIO Started");
 
 
     uart.set_gpio_state();
     console_print("SFP Pins Set");
+    uart.init();
+    console_print("Uart Initialized");
     // Reset second core to prevent lockup in debug. And wait
 	multicore_reset_core1();
     sleep_ms(50);
 
 	multicore_launch_core1(core1_entry);
-    console_print("core 2 Started");
+    debug_print("core 2 Started");
 	while (true) {
         loop();
 	}

@@ -1016,3 +1016,9 @@ void cdc_print_to_usb_len(cdc_response_t resp,const char * input_buf,uint32_t si
     uart_puts(uart0, input_buf);
 }
 
+void cdc_init() {
+    mutex_init(&CONSOLE_DATA.lc_mtx);
+    mutex_init(&CONSOLE_DATA.uart_mtx);
+    mutex_init(&CONSOLE_DATA.usb_mtx);
+}
+

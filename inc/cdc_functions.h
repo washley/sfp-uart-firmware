@@ -35,6 +35,7 @@ void usb_console_write_bytes();
 void usb_cdc_console_process();
 void console_read_bytes();
 
+void cdc_init();
 void cdc_run_command(uint8_t *buffer,cdc_response_t resp);
 void cdc_i2c_get(uint8_t *buffer,cdc_response_t resp);
 void cdc_i2c_set(uint8_t *buffer,cdc_response_t resp);

@@ -16,6 +16,7 @@ uint32_t rx_pin_timeout;
 
 static const uint reload_counter_ = 0xffffffff;
 
+//Set > 30 to disable, only 29 GPIOS
 uart_id_t UART_ID = {
         .inst = uart1,
         .irq = UART1_IRQ,
@@ -23,49 +24,11 @@ uart_id_t UART_ID = {
         .rx_pin = 20,
         .con_led_pin = 24,
         .rx_led_pin = 25,
-        .tx_led_pin = 0
+        .tx_led_pin = 30
 };
-
-static inline uint databits_usb2uart(uint8_t data_bits)
-{
-    switch (data_bits) {
-        case 5:
-            return 5;
-        case 6:
-            return 6;
-        case 7:
-            return 7;
-        default:
-            return 8;
-    }
-}
-
-static inline uart_parity_t parity_usb2uart(uint8_t usb_parity)
-{
-    switch (usb_parity) {
-        case 1:
-            return UART_PARITY_ODD;
-        case 2:
-            return UART_PARITY_EVEN;
-        default:
-            return UART_PARITY_NONE;
-    }
-}
-
-static inline uint stopbits_usb2uart(uint8_t stop_bits)
-{
-    switch (stop_bits) {
-        case 2:
-            return 2;
-        default:
-            return 1;
-    }
-}
 
 void update_uart_cfg()
 {
-
-    mutex_enter_blocking(&UART_DATA.lc_mtx);
     if (UART_DATA.usb_lc.bit_rate != UART_DATA.uart_lc.bit_rate) {
         uart.set_baud(UART_DATA.usb_lc.bit_rate);
         UART_DATA.uart_lc.bit_rate = UART_DATA.usb_lc.bit_rate;
@@ -78,11 +41,10 @@ void update_uart_cfg()
         UART_DATA.uart_lc.parity = UART_DATA.usb_lc.parity;
         UART_DATA.uart_lc.stop_bits = UART_DATA.usb_lc.stop_bits;
     }
-
-    mutex_exit(&UART_DATA.lc_mtx);
 }
 
 void pio_irq_fn() {
+    debug_print("uart_irq");
     uart.uart_rx_irq();
 }
 void dma_irq_fn() {
@@ -101,7 +63,7 @@ static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin)
 }
 
 PIO_Uart::PIO_Uart() {
-    this->rx_pin = 3;
+    this->rx_pin = 0;
     this->tx_pin = 7;
     this->baud = 115200;
 }
@@ -158,7 +120,7 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
 
     // disable state machine
     pio_sm_set_enabled(pio,0,false);
-    if(old_pin != 0) {
+    if(old_pin != -1) {
         // disable old pin
         set_gpio_state(old_pin);
     }
@@ -170,7 +132,7 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
     }
 
     //change to new pin
-    if(new_pin != 99) {
+    if(new_pin != -1) {
         if(is_rx) {
             pio_sm_set_consecutive_pindirs(pio, 0, new_pin, 1, false);
             pio_gpio_init(pio, new_pin);
@@ -193,7 +155,7 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
 
     // set interrupts at the end
     if(is_rx) {
-        if(new_pin != 0) {
+        if(new_pin != -1) {
             irq_set_enabled(this->h_uart_irq, false);
             irq_set_enabled(this->p_uart_irq, true);
         }else{
@@ -238,7 +200,7 @@ void PIO_Uart::init() {
     // set PIO config
     pio_sm_config pio_config = uart_rx_program_get_default_config(this->rx_offset);
 
-    if (this->rx_pin != 99){
+    if (this->rx_pin != -1){
         sm_config_set_in_pins(&pio_config, this->rx_pin);
         sm_config_set_jmp_pin(&pio_config, this->rx_pin);
     }
@@ -319,23 +281,41 @@ void PIO_Uart::init() {
     // OUT shifts to right, no autopull
     sm_config_set_out_shift(&c_tx, true, false, 32);
 
+
     // We only need TX, so get an 8-deep FIFO!
     sm_config_set_fifo_join(&c_tx, PIO_FIFO_JOIN_TX);
 
     // SM transmits 1 bit per 8 execution cycles.
     sm_config_set_clkdiv(&c_tx, div);
 
-    pio_sm_init(this->tx_pio, this->tx_sm, 0, &c_tx);
-    pio_sm_set_enabled(this->tx_pio, this->tx_sm, false);
-    
-    gpio_init(UART_ID.con_led_pin);
-    gpio_set_dir(UART_ID.con_led_pin, GPIO_OUT);
+    if(this->tx_pin!=-1) {
+        pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin, 1u << this->tx_pin);
+        pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin, 1u << this->tx_pin);
+        pio_gpio_init(this->tx_pio, this->tx_pin);
+        sm_config_set_out_pins(&c_tx, this->tx_pin, 1);
+        sm_config_set_sideset_pins(&c_tx, this->tx_pin);
+        pio_sm_init(this->tx_pio, this->tx_sm, this->tx_offset, &c_tx);
+        pio_sm_set_enabled(this->tx_pio, this->tx_sm, true);
+    }else{
+        pio_sm_init(this->tx_pio, this->tx_sm, this->tx_offset, &c_tx);
+        pio_sm_set_enabled(this->tx_pio, this->tx_sm, false);
+    }
 
-    gpio_init(UART_ID.rx_led_pin);
-    gpio_set_dir(UART_ID.rx_led_pin, GPIO_OUT);
+    // If greater than 29 its disabled
+    if(UART_ID.con_led_pin < 30) {
+        gpio_init(UART_ID.con_led_pin);
+        gpio_set_dir(UART_ID.con_led_pin, GPIO_OUT);
+    }
 
-    gpio_init(UART_ID.tx_led_pin);
-    gpio_set_dir(UART_ID.tx_led_pin, GPIO_OUT);
+    if(UART_ID.rx_led_pin < 30) {
+        gpio_init(UART_ID.rx_led_pin);
+        gpio_set_dir(UART_ID.rx_led_pin, GPIO_OUT);
+    }
+
+    if(UART_ID.tx_led_pin < 30) {
+        gpio_init(UART_ID.tx_led_pin);
+        gpio_set_dir(UART_ID.tx_led_pin, GPIO_OUT);
+    }
 
 
     /* USB CDC LC */
@@ -353,7 +333,7 @@ void PIO_Uart::init() {
     /* Buffer */
     UART_DATA.uart_pos = 0;
     /* Mutex */
-    mutex_init(&UART_DATA.lc_mtx);
+//    mutex_init(&UART_DATA.lc_mtx);
     mutex_init(&UART_DATA.uart_mtx);
     mutex_init(&UART_DATA.usb_mtx);
 }
@@ -366,6 +346,7 @@ void PIO_Uart::uart_read_usb_bytes()
         uint32_t count;
         uint8_t data_buf[256];
         count = tud_cdc_n_read(0, &data_buf, len);
+        debug_print("uart_usb_read");
         if(count) {
             uint8_t *s = data_buf;
             while (*s)
@@ -381,6 +362,7 @@ void PIO_Uart::uart_write_usb_bytes() {
         uint32_t count;
 
         count = tud_cdc_n_write(0, UART_DATA.uart_buffer, UART_DATA.uart_pos);
+        debug_print("uart_usb_write");
         if (count < UART_DATA.uart_pos)
             memmove(UART_DATA.uart_buffer, &UART_DATA.uart_buffer[count],
                     UART_DATA.uart_pos - count);
@@ -392,7 +374,7 @@ void PIO_Uart::uart_write_usb_bytes() {
             tud_cdc_n_write_flush(0);
     }
 }
-uint PIO_Uart::can_read_uart()
+uint PIO_Uart::can_read_uart() const
 {
     uint available = 0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count - this->rx_buffer_pos;
     if (available > BUFFER_SIZE)
@@ -402,11 +384,15 @@ uint PIO_Uart::can_read_uart()
 uint8_t PIO_Uart::uart_rx_read()
 {
     uint transfer_count = 0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count;
-    if (this->uart_rx_overflow())
+    if (this->uart_rx_overflow()) {
         this->rx_buffer_pos = transfer_count - BUFFER_SIZE;
+    }
     uint8_t value = this->rx_buffer[this->rx_buffer_pos % BUFFER_SIZE];
-    if (this->rx_buffer_pos < transfer_count)
+    if (this->rx_buffer_pos < transfer_count) {
         this->rx_buffer_pos++;
+        UART_DATA.uart_buffer[UART_DATA.uart_pos] = value;
+        UART_DATA.uart_pos++;
+    }
     return value;
 }
 bool PIO_Uart::uart_rx_overflow() const
@@ -419,19 +405,22 @@ bool PIO_Uart::uart_rx_overflow() const
 
 
 void PIO_Uart::process() {
-    mutex_enter_blocking(&UART_DATA.lc_mtx);
     tud_cdc_n_get_line_coding(0, &UART_DATA.usb_lc);
-    mutex_exit(&UART_DATA.lc_mtx);
+    update_uart_cfg();
     uart_read_usb_bytes();
     uart_write_usb_bytes();
 }
 
 void PIO_Uart::uart_rx_irq() {
-    while(this->can_read_uart()){
-        this->uart_rx_read();
+    if (mutex_try_enter(&UART_DATA.uart_mtx, nullptr)){
+        while(this->can_read_uart()){
+            this->uart_rx_read();
+        }
+        mutex_exit(&UART_DATA.uart_mtx);
     }
+
 }
-void PIO_Uart::dma_irq(){
+void PIO_Uart::dma_irq() const{
     dma_hw->ints0 = 1u << this->rx_dma_channel;
     // Give the channel a new wave table entry to read from, and re-trigger it
     dma_channel_set_read_addr(this->rx_dma_channel, (uint8_t *)&pio0->rxf[0] + 3// read address

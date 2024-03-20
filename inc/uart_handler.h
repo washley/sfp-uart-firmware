@@ -36,7 +36,7 @@ typedef struct {
 typedef struct {
     cdc_line_coding_t usb_lc;
     cdc_line_coding_t uart_lc;
-    mutex_t lc_mtx;
+//    mutex_t lc_mtx;
     uint8_t uart_buffer[BUFFER_SIZE];
     uint32_t uart_pos;
     mutex_t uart_mtx;
@@ -51,21 +51,23 @@ void uart_read_bytes();
 class PIO_Uart
 {
     int8_t rx_pin, tx_pin;
-    PIO rx_pio{},tx_pio{};
+    PIO rx_pio = pio0;
+    PIO tx_pio = pio1;
     uint rx_sm{},tx_sm{}, rx_offset{}, rx_buffer_pos{}, rx_irq{}, rx_dma_channel{}, rx_dma_channel_reload_counter{};
     uint8_t rx_buffer[RX_BUFFER_SIZE] __attribute__((aligned(RX_BUFFER_SIZE * sizeof(uint8_t)))){};
     uint32_t baud;
     uint tx_offset{}, h_uart_irq{}, p_uart_irq{}, p_dma_irq{};
 
     struct gpio_default_state default_pin_states [8] = {
-            {4,1,0}, // TX_DISABLE( SFP 3)
-            {7,1,1}, // TX_Fault ( SFP 2)
+            //pin,pull enable,pull dir
+            {4,0,1}, // TX_DISABLE( SFP 3)
+            {7,1,0}, // TX_Fault ( SFP 2)
             {6,1,1}, // RX_LOS ( SFP 8)
             {16,1,1}, // SDA ( SFP 4)
             {17,1,1}, // SCL ( SFP 5)
             {9,1,1}, // MOD_ABS ( SFP 6)
-            {0,1,0},  // RS0 ( SFP 7)
-            {2,1,0}  // RS1 ( SFP 9)
+            {0,0,0},  // RS0 ( SFP 7)
+            {2,0,0}  // RS1 ( SFP 9)
     };
 
     public:
@@ -78,14 +80,14 @@ class PIO_Uart
         [[nodiscard]] uint get_sm(bool is_rx) const{if(is_rx){return rx_sm;}else{return tx_sm;}}
         void process();
         void uart_rx_irq();
-        void dma_irq();
+        void dma_irq() const;
 
     private:
-        void uart_write_usb_bytes();
+        static void uart_write_usb_bytes();
         uint8_t uart_rx_read();
         bool uart_rx_overflow() const;
-        uint can_read_uart();
-        void uart_read_usb_bytes();
+        uint can_read_uart() const;
+        static void uart_read_usb_bytes();
         bool valid_gpio_state(uint8_t pin);
 
 };
