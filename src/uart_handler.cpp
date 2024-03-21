@@ -43,10 +43,6 @@ void update_uart_cfg()
     }
 }
 
-void pio_irq_fn() {
-    debug_print("uart_irq");
-    uart.uart_rx_irq();
-}
 void dma_irq_fn() {
     uart.dma_irq();
 }
@@ -63,9 +59,27 @@ static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin)
 }
 
 PIO_Uart::PIO_Uart() {
-    this->rx_pin = 0;
-    this->tx_pin = 7;
+    this->rx_pin = 7;
+    this->tx_pin = 0;
     this->baud = 115200;
+}
+void PIO_Uart::print_pin_state(){
+    uint8_t pin_array_size = sizeof(default_pin_states)/3;
+    char out[25];
+    for (int i = 0; i < pin_array_size; i++) {
+        sprintf(out,"%s(%d) ",gpio_translation[i].name,gpio_translation[i].sfp_pin);
+        console_print(out,false);
+    }
+    console_print("");
+    console_print("   ",false);
+    for (int i = 0; i < pin_array_size; i++) {
+        sprintf(out,"%b ",gpio_get(default_pin_states[i].pin));
+        for(int x = 0; x < strlen(gpio_translation[i].name)+3; x++){
+            console_print(" ",false);
+        }
+        console_print(out,false);
+    }
+    console_print("");
 }
 
 void PIO_Uart::set_gpio_state(int8_t pin){
@@ -73,9 +87,11 @@ void PIO_Uart::set_gpio_state(int8_t pin){
     for (int i = 0; i < pin_array_size; i++) {
         if(pin != -1 && pin !=default_pin_states[i].pin)
             continue;
+        //initialize pin
         gpio_init(default_pin_states[i].pin);
         gpio_set_dir(default_pin_states[i].pin, GPIO_IN);
         gpio_set_function(default_pin_states[i].pin, GPIO_FUNC_SIO);
+        gpio_set_drive_strength(default_pin_states[i].pin,GPIO_DRIVE_STRENGTH_8MA);
         if (default_pin_states[i].pull_en == 0) {
             gpio_disable_pulls(default_pin_states[i].pin);
         } else {
@@ -139,8 +155,6 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
             gpio_pull_up(new_pin);
             pio_sm_set_in_pins(pio, 0, new_pin);
             pio_sm_set_jmp_pin(pio, 0, new_pin);
-            pio_interrupt_clear(pio,0);
-            irq_set_exclusive_handler(this->p_uart_irq, pio_irq_fn); // Add a shared IRQ handler
             pio_set_irq0_source_enabled(pio0,pis_sm0_rx_fifo_not_empty, true); // Set pio to tell us when the FIFO is NOT empty
         }else {
             pio_gpio_init(pio, new_pin);
@@ -250,20 +264,20 @@ void PIO_Uart::init() {
     dma_channel_start(this->rx_dma_channel);
     pio_sm_set_enabled(this->rx_pio, this->rx_sm, true);
 
-    static_assert(PIO0_IRQ_1 == PIO0_IRQ_0 + 1 && PIO1_IRQ_1 == PIO1_IRQ_0 + 1);
-    this->p_uart_irq = PIO0_IRQ_0;
-    if (irq_get_exclusive_handler(this->p_uart_irq)) {
-        this->p_uart_irq++;
-        if (irq_get_exclusive_handler(this->p_uart_irq)) {
-            panic("All IRQs are in use");
-        }
-    }
-    pio_set_irq0_source_enabled(pio0,pis_sm0_rx_fifo_not_empty, true); // Set pio to tell us when the FIFO is NOT empty
-    pio_interrupt_clear(this->rx_pio, UART_RX_IRQ_NUM);
-    irq_set_exclusive_handler(this->p_uart_irq, pio_irq_fn);
-    irq_set_enabled(this->p_uart_irq, true);
-
-    //set a IRQ if the dma channel ever runs out of runs, theoretically should never happen.
+//    static_assert(PIO0_IRQ_1 == PIO0_IRQ_0 + 1 && PIO1_IRQ_1 == PIO1_IRQ_0 + 1);
+//    this->p_uart_irq = PIO0_IRQ_0;
+//    if (irq_get_exclusive_handler(this->p_uart_irq)) {
+//        this->p_uart_irq++;
+//        if (irq_get_exclusive_handler(this->p_uart_irq)) {
+//            panic("All IRQs are in use");
+//        }
+//    }
+//    pio_set_irq0_source_enabled(pio0,pis_sm0_rx_fifo_not_empty, true); // Set pio to tell us when the FIFO is NOT empty
+//    pio_interrupt_clear(this->rx_pio, UART_RX_IRQ_NUM);
+//    irq_set_exclusive_handler(this->p_uart_irq, pio_irq_fn);
+//    irq_set_enabled(this->p_uart_irq, true);
+//
+    // set a IRQ if the dma channel ever runs out of runs, theoretically should never happen.
     if (irq_get_exclusive_handler(this->p_dma_irq)) {
         this->p_dma_irq++;
         if (irq_get_exclusive_handler(this->p_dma_irq)) {
@@ -332,62 +346,69 @@ void PIO_Uart::init() {
 
     /* Buffer */
     UART_DATA.uart_pos = 0;
-    /* Mutex */
-//    mutex_init(&UART_DATA.lc_mtx);
-    mutex_init(&UART_DATA.uart_mtx);
-    mutex_init(&UART_DATA.usb_mtx);
 }
+
+// reads in characters from usb UART one at a time and puts it into the TX
+// PIO for transmission
 void PIO_Uart::uart_read_usb_bytes()
 {
     uint32_t len = tud_cdc_n_available(0);
-
-    if (len &&
-        mutex_try_enter(&UART_DATA.usb_mtx, nullptr)) {
+    if (len) {
         uint32_t count;
         uint8_t data_buf[256];
         count = tud_cdc_n_read(0, &data_buf, len);
-        debug_print("uart_usb_read");
         if(count) {
             uint8_t *s = data_buf;
             while (*s)
                 pio_sm_put_blocking(uart.get_pio(false), uart.get_sm(false), (uint32_t) *s++);
         }
-        mutex_exit(&UART_DATA.usb_mtx);
     }
 }
-
+// reads data from DMA rx buffer, transfers it to UART buffer
+// then copies entire uart buffer to USB for virtual serial
 void PIO_Uart::uart_write_usb_bytes() {
-    if (UART_DATA.uart_pos &&
-        mutex_try_enter(&UART_DATA.uart_mtx, nullptr)) {
+    while (this->can_read_uart()) {
+        this->uart_rx_read();
+    }
+    if (UART_DATA.uart_pos) {
         uint32_t count;
 
         count = tud_cdc_n_write(0, UART_DATA.uart_buffer, UART_DATA.uart_pos);
-        debug_print("uart_usb_write");
         if (count < UART_DATA.uart_pos)
             memmove(UART_DATA.uart_buffer, &UART_DATA.uart_buffer[count],
                     UART_DATA.uart_pos - count);
         UART_DATA.uart_pos -= count;
-
-        mutex_exit(&UART_DATA.uart_mtx);
-
         if (count)
             tud_cdc_n_write_flush(0);
     }
 }
+
+// check if there is any data in the DMA rx ring buffer
 uint PIO_Uart::can_read_uart() const
 {
     uint available = 0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count - this->rx_buffer_pos;
-    if (available > BUFFER_SIZE)
-        available = BUFFER_SIZE;
+    if (available > RX_BUFFER_SIZE)
+        available = RX_BUFFER_SIZE;
     return available;
 }
+
+// reads a single character from the DMA RX buffer and moves it to the uart buffer
 uint8_t PIO_Uart::uart_rx_read()
 {
+    // subtract maximum transfers from the total amount transferred
     uint transfer_count = 0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count;
+    //check if there is an overflow. If there is then retrieve the full buffer size
     if (this->uart_rx_overflow()) {
-        this->rx_buffer_pos = transfer_count - BUFFER_SIZE;
+        this->rx_buffer_pos = transfer_count - RX_BUFFER_SIZE;
+        console_print("rx buffer overflowed");
     }
-    uint8_t value = this->rx_buffer[this->rx_buffer_pos % BUFFER_SIZE];
+    // TODO: Rewrite this function to use memmove instead so that entire blocks
+    //  can be transferred faster
+    // the value is at the remainder of the position divided by the buffer size
+    // this is due to the buffer being a ring buffer
+    uint8_t value = this->rx_buffer[this->rx_buffer_pos % RX_BUFFER_SIZE];
+
+    // after we retrieve a value increment the buffer position
     if (this->rx_buffer_pos < transfer_count) {
         this->rx_buffer_pos++;
         UART_DATA.uart_buffer[UART_DATA.uart_pos] = value;
@@ -395,10 +416,12 @@ uint8_t PIO_Uart::uart_rx_read()
     }
     return value;
 }
+
+// checks if the DMA RX buffer has overflowed
 bool PIO_Uart::uart_rx_overflow() const
 {
     uint transfer_count = 0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count;
-    if (transfer_count - this->rx_buffer_pos > BUFFER_SIZE)
+    if (transfer_count - this->rx_buffer_pos > RX_BUFFER_SIZE)
         return true;
     return false;
 }
@@ -411,15 +434,8 @@ void PIO_Uart::process() {
     uart_write_usb_bytes();
 }
 
-void PIO_Uart::uart_rx_irq() {
-    if (mutex_try_enter(&UART_DATA.uart_mtx, nullptr)){
-        while(this->can_read_uart()){
-            this->uart_rx_read();
-        }
-        mutex_exit(&UART_DATA.uart_mtx);
-    }
-
-}
+// Function that resets rx DMA request in the unlikely event 4 billion
+// bytes get transferred
 void PIO_Uart::dma_irq() const{
     dma_hw->ints0 = 1u << this->rx_dma_channel;
     // Give the channel a new wave table entry to read from, and re-trigger it

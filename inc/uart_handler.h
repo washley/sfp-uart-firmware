@@ -36,38 +36,45 @@ typedef struct {
 typedef struct {
     cdc_line_coding_t usb_lc;
     cdc_line_coding_t uart_lc;
-//    mutex_t lc_mtx;
     uint8_t uart_buffer[BUFFER_SIZE];
     uint32_t uart_pos;
-    mutex_t uart_mtx;
-    mutex_t usb_mtx;
 } uart_data_t;
 
 void update_uart_cfg();
-void pio_irq_fn();
 void dma_irq_fn();
-void uart_read_bytes();
 
 class PIO_Uart
 {
     int8_t rx_pin, tx_pin;
     PIO rx_pio = pio0;
     PIO tx_pio = pio1;
-    uint rx_sm{},tx_sm{}, rx_offset{}, rx_buffer_pos{}, rx_irq{}, rx_dma_channel{}, rx_dma_channel_reload_counter{};
+    uint rx_sm{},tx_sm{}, rx_offset{}, rx_irq{}, rx_dma_channel{}, rx_dma_channel_reload_counter{};
+    uint32_t rx_buffer_pos{};
     uint8_t rx_buffer[RX_BUFFER_SIZE] __attribute__((aligned(RX_BUFFER_SIZE * sizeof(uint8_t)))){};
     uint32_t baud;
     uint tx_offset{}, h_uart_irq{}, p_uart_irq{}, p_dma_irq{};
 
     struct gpio_default_state default_pin_states [8] = {
             //pin,pull enable,pull dir
-            {4,0,1}, // TX_DISABLE( SFP 3)
-            {7,1,0}, // TX_Fault ( SFP 2)
+            {4,0,0}, // TX_DISABLE( SFP 3)
+            {7,0,1}, // TX_Fault ( SFP 2)
             {6,1,1}, // RX_LOS ( SFP 8)
             {16,1,1}, // SDA ( SFP 4)
             {17,1,1}, // SCL ( SFP 5)
             {9,1,1}, // MOD_ABS ( SFP 6)
             {0,0,0},  // RS0 ( SFP 7)
             {2,0,0}  // RS1 ( SFP 9)
+    };
+    struct gpio_translation gpio_translation [8] = {
+            //pin,pull enable,pull dir
+            {4,3,"TX_DISABLE"},
+            {7,2,"TX_Fault"},
+            {6,8,"RX_LOS"},
+            {16,4,"SDA"},
+            {17,5,"SCL"},
+            {9,6,"MOD_ABS"},
+            {0,7,"RS0"},
+            {2,9,"RS1"}
     };
 
     public:
@@ -79,16 +86,17 @@ class PIO_Uart
         [[nodiscard]] PIO get_pio(bool is_rx) const{if(is_rx){return rx_pio;}else{return tx_pio;}}
         [[nodiscard]] uint get_sm(bool is_rx) const{if(is_rx){return rx_sm;}else{return tx_sm;}}
         void process();
-        void uart_rx_irq();
         void dma_irq() const;
+        void print_pin_state();
 
     private:
-        static void uart_write_usb_bytes();
+        void uart_write_usb_bytes();
         uint8_t uart_rx_read();
-        bool uart_rx_overflow() const;
-        uint can_read_uart() const;
+        [[nodiscard]] bool uart_rx_overflow() const;
+        [[nodiscard]] uint can_read_uart() const;
         static void uart_read_usb_bytes();
         bool valid_gpio_state(uint8_t pin);
+
 
 };
 

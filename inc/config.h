@@ -19,8 +19,6 @@ extern "C" {
 #define HW_UART_TX  28
 #define HW_UART_RX  29
 
-#define MDIOREADSM 0  // pio1
-#define MDIOWRITESM 0
 #define MDIO_PIN 10
 #define MDC_PIN 11
 #define PHY_RST_PIN 3
@@ -43,7 +41,7 @@ extern "C" {
 #define USBD_CDC_1_EP_IN (0x82 + CFG_TUD_VENDOR)
 
 #define HID_SIZE (32+5+1)
-#define BUFFER_SIZE 512
+#define BUFFER_SIZE 2000
 #define CDC_BUFFER_SIZE 2560
 
 #define UART_RX_BUFFER_RING_BITS 8
