@@ -115,8 +115,8 @@ void usb_cdc_console_process() {
         reset_usb_boot(0, PICO_STDIO_USB_RESET_BOOTSEL_INTERFACE_DISABLE_MASK);
     }
     mutex_exit(&CONSOLE_DATA.lc_mtx);
-    usb_console_read_bytes();
-    usb_console_write_bytes();
+//    usb_console_read_bytes();
+//    usb_console_write_bytes();
 }
 
 void console_read_bytes() {
@@ -219,7 +219,7 @@ void console_read_bytes() {
 size_t strnlen(const char *str, size_t max_len)
 {
     const char * end = (const char *)memchr(str, '\0', max_len);
-    if (end == NULL)
+    if (end == nullptr)
         return max_len;
     else
         return end - str;

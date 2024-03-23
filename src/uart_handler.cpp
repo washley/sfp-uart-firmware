@@ -355,7 +355,7 @@ void PIO_Uart::uart_read_usb_bytes()
     uint32_t len = tud_cdc_n_available(0);
     if (len) {
         uint32_t count;
-        uint8_t data_buf[256];
+        uint8_t data_buf[256] = {};
         count = tud_cdc_n_read(0, &data_buf, len);
         if(count) {
             uint8_t *s = data_buf;

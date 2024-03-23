@@ -53,7 +53,7 @@ _Noreturn void core1_entry()
         PD_UFP.run(); // Power Delivery on Core 2
         if (tud_cdc_n_connected(1)) {
             con = 1;
-        //    usb_cdc_console_process();
+            usb_cdc_console_process();
         }else{
             con = 0;
         }
@@ -221,10 +221,10 @@ void loop() {
         gpio_put(UART_ID.rx_led_pin, false);
     }
 #ifndef NDEBUG
-    if(loop_count % 45000 == 0) {
-        debug_print_mdio();
-        debug_print("");
-    }
+//    if(loop_count % 45000 == 0) {
+//        debug_print_mdio();
+//        debug_print("");
+//    }
 #endif
 }
 #ifdef NDEBUG
