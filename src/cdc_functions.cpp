@@ -42,6 +42,7 @@ const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or mor
                         "test function",
                         "test function",
                         "test function",
+                        "test function",
 #ifndef NDEBUG
 
 
@@ -115,7 +116,8 @@ void usb_console_read_bytes()
     if(mutex_try_enter(&CONSOLE_DATA.uart_mtx, nullptr)) {
         while (*ptr) {
             //if we get backspace or backspace that looks like delete
-            if (*ptr == 127 || *ptr==8) { //sometimes backspace looks like delete.
+            if (*ptr == 127) {
+                *ptr = 8;//sometimes backspace looks like delete.
             }else if (
                     (*ptr==8)
                     || (*ptr == 13) // \r
@@ -123,7 +125,7 @@ void usb_console_read_bytes()
             {
                 // copy character to command buffer and send it back out to the console
                 CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos] = *ptr;  //load the command into cmd buffer
-                uart_buf_put(*ptr); // and uart buffer
+
 
                 // if last section was "--" then its a key value, set start position
                 if(CONSOLE_DATA.cmd_pos> 2
@@ -131,52 +133,57 @@ void usb_console_read_bytes()
                    && CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos-2]==45){
                     CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_start_pos=CONSOLE_DATA.cmd_pos;
                 }
+                // If it is not backspace
+                if(*ptr!=8){
+                    uart_buf_put(*ptr); // add to uart buffer
 
-                // If it is backspace
-                if(*ptr==8){
-                    //remove it from command buffer
-                    CONSOLE_DATA.cmd_pos--;
+                    // if it is a space then we are separating commands or key from value
+                    if(isspace(*ptr) || *ptr == '\r') {
+                        CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos] = 0;
+                        if(CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_start_pos > 0){
+                            CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_end_pos = CONSOLE_DATA.cmd_pos;
+                        }else {
+                            CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].value_end_pos = 0;
+                            if(CONSOLE_DATA.cmd_pos > 0) {
+                                CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].value_end_pos =  CONSOLE_DATA.cmd_pos;
+                            }
+                        }
+                        // if its a new line then when set the end and don't care about any other characters for now.
+                        if(*ptr == '\r') {
+                            CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].is_end = true;
+                            break;
+                        }else {
+                            if (CONSOLE_DATA.cmd_list_pos < 128) {
+                                CONSOLE_DATA.cmd_list_pos++;
+                            }
+                        }
+                    }else{
+                        //if its not a space and we have not stored a value yet. Store a value
+                        if(CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_start_pos == 0 && CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos]!=45 &&
+                           !CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].started){
+                            CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].value_start_pos = CONSOLE_DATA.cmd_pos;
+                            CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].started = true;
+                        }
+                    }
+                    CONSOLE_DATA.cmd_pos++;
+                }else {
+                    // remove backspace from command buffer
                     CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos] = 0;
-                    // if there is not one character in the command buffer
-                    // don't allow it to go to console screen.
+                    // if we are not at zero then go back one position
                     if(CONSOLE_DATA.cmd_pos > 0){
+                        CONSOLE_DATA.cmd_pos--;
+                    }
+                    // check if its not zero, if it is remove it
+                    if(CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos]!= 0){
+                        CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos] = 0;
                         // add a space and another backspace, backspace moves
                         // the cursor back one, space removes the character
                         // then we move it back one again
+                        uart_buf_put(8);
                         uart_buf_put(32);
                         uart_buf_put(8);
                     }
                 }
-
-                // if it is a space then we are separating commands or key from value
-                if(isspace(*ptr) || *ptr == '\r') {
-                    if(CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_start_pos > 0){
-                        CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_end_pos = CONSOLE_DATA.cmd_pos - 1;
-                    }else {
-                        CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].value_end_pos = 0;
-                        if(CONSOLE_DATA.cmd_pos > 0) {
-                            CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].value_end_pos =  CONSOLE_DATA.cmd_pos - 1;
-                        }
-                    }
-                    // if its a new line then when set the end and don't care about any other characters for now.
-                    if(*ptr == '\r') {
-                        CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].is_end = true;
-                        break;
-                    }else {
-                        if (CONSOLE_DATA.cmd_list_pos < 128) {
-                            CONSOLE_DATA.cmd_list_pos++;
-                        }
-                    }
-                }else{
-                    //if its not a space and we
-                    if(CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].key_start_pos == 0 && CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_pos]!=45 &&
-                       !CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].started){
-                        CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].value_start_pos = CONSOLE_DATA.cmd_pos;
-                        CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].started = true;
-                    }
-                }
-                CONSOLE_DATA.cmd_pos++;
-
             }
             ptr++;
         }
@@ -233,6 +240,7 @@ void usb_cdc_console_process() {
     //if we got a command, proccess it
     if(CONSOLE_DATA.cmd_list[CONSOLE_DATA.cmd_list_pos].is_end){
         cdc_run_command();
+        cdc_carriage();
     }
     //write any result
     usb_console_write_bytes();
@@ -255,6 +263,7 @@ void reset_cmd_list(){
         CONSOLE_DATA.cmd_list[cmd_reset_i].key_start_pos = 0;
         CONSOLE_DATA.cmd_list[cmd_reset_i].value_start_pos = 0;
         CONSOLE_DATA.cmd_list[cmd_reset_i].value_end_pos = 0;
+        CONSOLE_DATA.cmd_list[cmd_reset_i].started = false;
     }
     // Reset command list position
     CONSOLE_DATA.cmd_list_pos = 0;
@@ -270,7 +279,8 @@ void cdc_run_command(){
     cdc_print_to_usb("\n");
     for(int i = 0; i < cmd_len; ++i)
     {
-        if(!memcmp(cmds[i], &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[0].value_start_pos],CONSOLE_DATA.cmd_list[0].value_end_pos - CONSOLE_DATA.cmd_list[0].value_start_pos))
+        if(!strcmp(cmds[i],
+                   reinterpret_cast<const char *>(&CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[0].value_start_pos])))
         {
             (*func_ptr[i])();
             reset_cmd_list();
@@ -284,7 +294,8 @@ void cdc_help(){
     if(!CONSOLE_DATA.cmd_list[0].is_end) {
         //copy command to buffer
         for (int i = 0; i < cmd_len; ++i) {
-            if (!memcmp(cmds[i], &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[1].value_start_pos],CONSOLE_DATA.cmd_list[1].value_end_pos - CONSOLE_DATA.cmd_list[1].value_start_pos)) {
+            if (!strcmp(cmds[i],
+                        reinterpret_cast<const char *>(&CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[1].value_start_pos]))) {
                 cdc_print_to_usb("\r\n");
                 cdc_print_to_usb(cmds_help[i]);
                 return;
@@ -334,11 +345,11 @@ void mdio_helper(bool write){
         }
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
 
@@ -401,11 +412,11 @@ void i2c_helper(bool write){
         data[arg_pos] = (uint16_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
 
@@ -513,11 +524,11 @@ void cdc_set_tx_pin(){
         data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
     if(data_pos < 1){
@@ -547,11 +558,11 @@ void cdc_set_rx_pin(){
         data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
     if(data_pos < 1){
@@ -580,11 +591,11 @@ void cdc_gdisable_pull(){
         data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
     if(data_pos < 1){
@@ -613,11 +624,11 @@ void cdc_gpull_dir(){
         data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
     if(data_pos < 2){
@@ -646,16 +657,16 @@ void cdc_gstate(){
         }
         memset(arg_buffer,0,50);
         memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
-               MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
+               MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos , 50));
         //if there is an x assume hex value and skip first 2 characters
         data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
     if(data_pos < 1){
@@ -682,7 +693,6 @@ void cdc_gstate(){
     // sprintf() to print num to str buffer
     sprintf(str, "%d", gpio_get_drive_strength(data[0]));
     cdc_print_to_usb(str);
-    cdc_print_to_usb("\r\n");
 }
 
 void cdc_set_rtl_mode(){
@@ -714,11 +724,11 @@ void set_rtl_speed(){
         data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
+        data_pos++;
         // if this command was "the end" then no more parsing required
         if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
             break;
         }
-        data_pos++;
         arg_pos++;
     }
     if(data_pos < 1){
@@ -762,12 +772,6 @@ void cdc_rtl_reset(){
 void cdc_get_rtl_mode(){
     uint rtl8221b_addr = 0;
     uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    cdc_print_to_usb("Link(0x697A.15):");
-    if(val & 0x8000){
-        cdc_print_to_usb(" Yes\r\n");
-    }else{
-        cdc_print_to_usb(" No\r\n");
-    }
     uint8_t mode = val &0b0000000000011111;
     cdc_print_to_usb("SDS option mode(0x697A.5:0):");
     switch(mode){
@@ -859,24 +863,24 @@ void cdc_get_rtl_mode(){
         case 0b00:
             switch((val& 0b0000000000110000) >> 4){
                 case 0b00:
-                    cdc_print_to_usb(" 10M\r\n");
+                    cdc_print_to_usb(" 10M");
                     break;
                 case 0b01:
-                    cdc_print_to_usb(" 100M\r\n");
+                    cdc_print_to_usb(" 100M");
                     break;
                 case 0b10:
-                    cdc_print_to_usb(" 1G\r\n");
+                    cdc_print_to_usb(" 1G");
                     break;
                 default:
-                    cdc_print_to_usb(" Unknown\r\n");
+                    cdc_print_to_usb(" Unknown");
                     break;
             }
             break;
         case 0b01:
-            cdc_print_to_usb(" 2.5G\r\n");
+            cdc_print_to_usb(" 2.5G");
             break;
         default:
-            cdc_print_to_usb(" Unknown\r\n");
+            cdc_print_to_usb(" Unknown");
             break;
     }
 }
@@ -969,6 +973,7 @@ void cdc_print_to_usb_len(const char * input_buf,uint32_t size){
 void cdc_init() {
     mutex_init(&CONSOLE_DATA.lc_mtx);
     mutex_init(&CONSOLE_DATA.uart_mtx);
+    reset_cmd_list();
 }
 
 

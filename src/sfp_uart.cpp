@@ -51,10 +51,14 @@ void loop2() {
     }
     if(gpio_get_out_level(UART_ID.con_led_pin)!= con) {
         gpio_put(UART_ID.con_led_pin, con);
-        if(con)
+        if(con) {
             debug_print("CDC Console Connected");
-        else
+            static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
+            cdc_print_to_usb(clear);
+            cdc_print_to_usb(">");
+        }else {
             debug_print("CDC Console Disconnected");
+        }
     }
 }
 uint32_t loop_count;
