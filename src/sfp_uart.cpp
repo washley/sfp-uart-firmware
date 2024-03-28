@@ -39,6 +39,45 @@ PIO_Uart uart;
 bool core1 = false;
 
 extern char g_PIOStateBuffer;
+int con = 0;
+void loop2() {
+    tud_task();
+    PD_UFP.run(); // Power Delivery on Core 2
+    if (tud_cdc_n_connected(1)) {
+        con = 1;
+        usb_cdc_console_process();
+    }else{
+        con = 0;
+    }
+    if(gpio_get_out_level(UART_ID.con_led_pin)!= con) {
+        gpio_put(UART_ID.con_led_pin, con);
+        if(con)
+            debug_print("CDC Console Connected");
+        else
+            debug_print("CDC Console Disconnected");
+    }
+}
+uint32_t loop_count;
+void loop() {
+    uart.process();
+    rx_pin_timeout++;
+    loop_count++;
+    if (loop_count >= INT32_MAX-2){
+        loop_count = 0;
+    }
+//    console_print("core 1 loop");
+    if (rx_pin_timeout > 5000) {
+        rx_pin_cnt = 0;
+        rx_pin_timeout = 0;
+        gpio_put(UART_ID.rx_led_pin, false);
+    }
+#ifndef NDEBUG
+    //    if(loop_count % 45000 == 0) {
+//        debug_print_mdio();
+//        debug_print("");
+//    }
+#endif
+}
 
 _Noreturn void core1_entry()
 {
@@ -47,24 +86,10 @@ _Noreturn void core1_entry()
     core1 = true;
     debug_print("enter core2 loop");
     cdc_init();
-    int con = 0;
-	while (true) {
-		tud_task();
-        PD_UFP.run(); // Power Delivery on Core 2
-        if (tud_cdc_n_connected(1)) {
-            con = 1;
-            usb_cdc_console_process();
-        }else{
-            con = 0;
-        }
-        if(gpio_get_out_level(UART_ID.con_led_pin)!= con) {
-            gpio_put(UART_ID.con_led_pin, con);
-            if(con)
-                debug_print("CDC Console Connected");
-            else
-                debug_print("CDC Console Disconnected");
-        }
-	}
+
+    while (true) {
+        loop();
+    }
 }
 int itf;
 #ifndef NDEBUG
@@ -206,27 +231,6 @@ void debug_print_mdio(){
 }
 
 #endif
-uint32_t loop_count;
-void loop() {
-    uart.process();
-    rx_pin_timeout++;
-    loop_count++;
-    if (loop_count >= INT32_MAX-2){
-        loop_count = 0;
-    }
-//    console_print("core 1 loop");
-    if (rx_pin_timeout > 5000) {
-        rx_pin_cnt = 0;
-        rx_pin_timeout = 0;
-        gpio_put(UART_ID.rx_led_pin, false);
-    }
-#ifndef NDEBUG
-//    if(loop_count % 45000 == 0) {
-//        debug_print_mdio();
-//        debug_print("");
-//    }
-#endif
-}
 #ifdef NDEBUG
 void debug_print(const char* request,bool new_line) {}
 #else
@@ -343,7 +347,7 @@ int main()
 	multicore_launch_core1(core1_entry);
     debug_print("core 2 Started");
 	while (true) {
-        loop();
+        loop2();
 	}
 
 	return 0;
