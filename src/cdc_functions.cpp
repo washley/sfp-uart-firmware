@@ -16,58 +16,44 @@ const char * cmds [] = { "i2cget",
                          "set_rx",
                          "set_tx",
                          "rtl_reset",
-                         "set_rtl_mode",
                          "set_rtl_speed",
                          "get_rtl_mode",
                          "update_fw",
-                         "gdisable_pull",
-                         "set_gpull_en",
-                         "gstate"
-#ifndef NDEBUG
-
-
-#endif
-                         , "help"
+                         "version",
+                         "help"
 };
+
 const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
                         "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
                         "[MMD] [REGISTER] [VALUE] sets the register to value",
                         "[MMD] [REGISTER] reads the register ",
                         "[PIN] Sets the rx pin for uart",
                         "[PIN] Sets the tx pin for uart",
-                        "test function",
-                        "test function",
-                        "test function",
+                        "Resets media converter IC",
+                        "Set the speed of the media converter, from 1G to 2.5G",
+                        "Get the current speed and link status of the media converter",
                         "reboots device into msc flash mode",
-                        "test function",
-                        "test function",
-                        "test function",
-                        "test function",
-#ifndef NDEBUG
-
-
-#endif
+                        "get SFP-BUDDY version",
                         "prints help for commands"
 };
+
+
+
 void (*func_ptr[])() = {cdc_i2c_get,
-                                                           cdc_i2c_set,
-                                                           cdc_mdio_write,
-                                                           cdc_mdio_read,
-                                                           cdc_set_rx_pin,
-                                                           cdc_set_tx_pin,
-                                                           cdc_rtl_reset,
-                                                           cdc_set_rtl_mode,
-                                                           set_rtl_speed,
-                                                           cdc_get_rtl_mode,
-                                                           cdc_update_fw,
-                                                           cdc_gdisable_pull,
-                                                           cdc_gpull_dir,
-                                                           cdc_gstate,
-#ifndef NDEBUG
+                       cdc_i2c_set,
+                       cdc_mdio_write,
+                       cdc_mdio_read,
+                       cdc_set_rx_pin,
+                       cdc_set_tx_pin,
+                       cdc_rtl_reset,
+                       set_rtl_speed,
+                       cdc_get_rtl_mode,
+                       cdc_update_fw,
+                       cdc_version,
+                       cdc_help
+};
 
 
-#endif
-                                                           cdc_help};
 int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
 console_data_t CONSOLE_DATA;
@@ -505,7 +491,7 @@ void cdc_i2c_set(){
     i2c_helper(true);
 }
 
-void cdc_set_tx_pin(){
+void cdc_set_uart_pin(bool is_rx){
     uint8_t arg_buffer[50];
     uint8_t data[5];
     uint8_t base = 16;
@@ -535,42 +521,16 @@ void cdc_set_tx_pin(){
         cdc_print_to_usb("set_tx requires 1 arguments\r\n>");
         return;
     }
-    uart.set_uart_pin(false,data[0]);
+    uart.set_uart_pin(is_rx,data[0]);
     cdc_print_to_usb("success\r\n");
 }
 
-void cdc_set_rx_pin(){
-    uint8_t arg_buffer[50];
-    uint8_t data[5];
-    uint8_t base = 16;
-    uint8_t arg_pos = 1;
-    uint8_t data_pos = 0;
-    while (arg_pos < 128) {
-        // skip any options
-        if(CONSOLE_DATA.cmd_list[arg_pos].key_start_pos != 0){
-            arg_pos++;
-            continue;
-        }
-        memset(arg_buffer,0,50);
-        memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
-               MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
-        //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+void cdc_set_tx_pin(){
+    cdc_set_uart_pin(false);
+}
 
-        base = 16;
-        data_pos++;
-        // if this command was "the end" then no more parsing required
-        if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
-            break;
-        }
-        arg_pos++;
-    }
-    if(data_pos < 1){
-        cdc_print_to_usb("set_rx requires 1 arguments\r\n>");
-        return;
-    }
-    uart.set_uart_pin(true,data[0]);
-    cdc_print_to_usb("success\r\n");
+void cdc_set_rx_pin(){
+    cdc_set_uart_pin(true);
 }
 void cdc_gdisable_pull(){
     uint8_t arg_buffer[50];
@@ -693,16 +653,6 @@ void cdc_gstate(){
     // sprintf() to print num to str buffer
     sprintf(str, "%d", gpio_get_drive_strength(data[0]));
     cdc_print_to_usb(str);
-}
-
-void cdc_set_rtl_mode(){
-    uint rtl8221b_addr = 0;
-    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
-    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,(val & 0b1111111111000000));
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
 }
 
 void set_rtl_speed(){
@@ -974,6 +924,10 @@ void cdc_init() {
     mutex_init(&CONSOLE_DATA.lc_mtx);
     mutex_init(&CONSOLE_DATA.uart_mtx);
     reset_cmd_list();
+}
+
+void cdc_version() {
+    cdc_print_to_usb("1.0");
 }
 
 

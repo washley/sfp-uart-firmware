@@ -38,9 +38,149 @@ PIO_Uart uart;
 
 bool core1 = false;
 
+#ifndef NDEBUG
+void debug_print_mdio(){
+    static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
+    console_print(clear);
+    uint rtl8221b_addr = 0;
+    char stor[15];
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    debug_print("Link(0x697A.15):",false);
+    if(val & 0x8000){
+        debug_print(" Yes");
+    }else{
+        debug_print(" No");
+    }
+    uint8_t mode = val &0b0000000000011111;
+    debug_print("SDS option mode(0x697A.5:0):",false);
+    switch(mode){
+        case 0:
+            debug_print(" 2500Base-X+SGMII");
+            break;
+        case 1:
+            debug_print(" HiSGMII+SGMII");
+            break;
+        case 2:
+            debug_print(" 2500Base-X");
+            break;
+        case 3:
+            debug_print(" HiSGMII");
+            break;
+        default:
+            debug_print(" Unknown ",false);
+            hex_to_str_16(mode,stor);
+            debug_print(stor);
+            break;
+    }
+
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6A04) & 0b0000011100000000;
+    debug_print("MDIO select(0x6A04.10:8):",false);
+    switch(val >> 8){
+        case 0b100:
+            debug_print(" SGMII");
+            break;
+        case 0b101:
+            debug_print(" HiSGMII/2500BASE-X");
+            break;
+        default:
+            debug_print(" Unknown ",false);
+            hex_to_str_16(val >> 8,stor);
+            debug_print(stor);
+            break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x758C) & 0b0000000000000001;
+    debug_print("SERDES Signal Detect(0x758C.0):",false);
+    if(val){
+        debug_print(" Yes");
+    }else{
+        debug_print(" No");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x758D);
+    debug_print("SERDES Link(0x758D.3):",false);
+    if(val& 0b0000000000000010){
+        debug_print(" Up");
+    }else{
+        debug_print(" Down");
+    }
+    debug_print("SERDES All Channel OK (0x758D.2):",false);
+    if(val& 0b0000000000000100){
+        debug_print(" Yes");
+    }else{
+        debug_print(" No");
+    }
+    debug_print("SERDES Link Change (0x758D.1):",false);
+    if(val& 0b0000000000001000){
+        debug_print(" Up");
+    }else{
+        debug_print(" Down");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x7580) & 0b1000000000011111;
+    debug_print("SERDES Mode:",false);
+    switch(val& 0b0000000000011111){
+        case 0b00010:
+            debug_print(" SGMII");
+            break;
+        case 0b10010:
+            debug_print(" HiSGMII");
+            break;
+        case 0b10110:
+            debug_print(" 2500BASE-X");
+            break;
+        case 0b11111:
+            debug_print(" Off");
+            break;
+            break;
+        default:
+            debug_print(" Unknown ",false);
+            hex_to_str_16(val& 0b0000000000011111,stor);
+            debug_print(stor);
+            break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr,31,0xA434) & 0b0000011000110100;
+    debug_print("Eth Link:",false);
+    if((val& 0b0000000000000100) >> 2 == 1){
+        debug_print(" Up");
+    }else{
+        debug_print(" Down");
+    }
+    debug_print("Eth Mode:",false);
+    switch((val& 0b0000011000000000) >> 9){
+        case 0b00:
+            switch((val& 0b0000000000110000) >> 4){
+                case 0b00:
+                    debug_print(" 10M");
+                    break;
+                case 0b01:
+                    debug_print(" 100M");
+                    break;
+                case 0b10:
+                    debug_print(" 1G");
+                    break;
+                default:
+                    debug_print(" Unknown ",false);
+                    hex_to_str_16((val& 0b0000011000000000) >> 9,stor);
+                    debug_print(stor);
+                    break;
+            }
+            break;
+        case 0b01:
+            debug_print(" 2.5G");
+            break;
+        default:
+            debug_print(" Unknown ",false);
+            hex_to_str_16((val& 0b0000011000000000) >> 9,stor);
+            debug_print(stor);
+            break;
+    }
+    debug_print("Pin Status:",false);
+    uart.print_pin_state();
+}
+#endif
+
 extern char g_PIOStateBuffer;
 int con = 0;
 void loop2() {
+    debug_print("core 2 Started");
     tud_task();
     PD_UFP.run(); // Power Delivery on Core 2
     if (tud_cdc_n_connected(1)) {
@@ -53,9 +193,9 @@ void loop2() {
         gpio_put(UART_ID.con_led_pin, con);
         if(con) {
             debug_print("CDC Console Connected");
-            static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
-            cdc_print_to_usb(clear);
-            cdc_print_to_usb(">");
+//            static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
+//            cdc_print_to_usb(clear);
+//            cdc_print_to_usb(">");
         }else {
             debug_print("CDC Console Disconnected");
         }
@@ -76,10 +216,10 @@ void loop() {
         gpio_put(UART_ID.rx_led_pin, false);
     }
 #ifndef NDEBUG
-    //    if(loop_count % 45000 == 0) {
-//        debug_print_mdio();
-//        debug_print("");
-//    }
+    if(loop_count % 45000 == 0) {
+        debug_print_mdio();
+        debug_print("");
+    }
 #endif
 }
 
@@ -92,149 +232,10 @@ _Noreturn void core1_entry()
     cdc_init();
 
     while (true) {
-        loop();
+        loop2();
     }
 }
 int itf;
-#ifndef NDEBUG
-void debug_print_mdio(){
-    static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
-    console_print(clear);
-    uint rtl8221b_addr = 0;
-    char stor[15];
-    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    debug_print("Link(0x697A.15):",false);
-    if(val & 0x8000){
-         debug_print(" Yes");
-    }else{
-         debug_print(" No");
-    }
-    uint8_t mode = val &0b0000000000011111;
-    debug_print("SDS option mode(0x697A.5:0):",false);
-    switch(mode){
-        case 0:
-            debug_print(" 2500Base-X+SGMII");
-            break;
-        case 1:
-             debug_print(" HiSGMII+SGMII");
-            break;
-        case 2:
-             debug_print(" 2500Base-X");
-            break;
-        case 3:
-             debug_print(" HiSGMII");
-            break;
-        default:
-             debug_print(" Unknown ",false);
-             hex_to_str_16(mode,stor);
-             debug_print(stor);
-            break;
-    }
-
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x6A04) & 0b0000011100000000;
-     debug_print("MDIO select(0x6A04.10:8):",false);
-    switch(val >> 8){
-        case 0b100:
-             debug_print(" SGMII");
-            break;
-        case 0b101:
-             debug_print(" HiSGMII/2500BASE-X");
-            break;
-        default:
-             debug_print(" Unknown ",false);
-            hex_to_str_16(val >> 8,stor);
-            debug_print(stor);
-            break;
-    }
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x758C) & 0b0000000000000001;
-     debug_print("SERDES Signal Detect(0x758C.0):",false);
-    if(val){
-         debug_print(" Yes");
-    }else{
-         debug_print(" No");
-    }
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x758D);
-     debug_print("SERDES Link(0x758D.3):",false);
-    if(val& 0b0000000000000010){
-         debug_print(" Up");
-    }else{
-         debug_print(" Down");
-    }
-     debug_print("SERDES All Channel OK (0x758D.2):",false);
-    if(val& 0b0000000000000100){
-         debug_print(" Yes");
-    }else{
-         debug_print(" No");
-    }
-     debug_print("SERDES Link Change (0x758D.1):",false);
-    if(val& 0b0000000000001000){
-         debug_print(" Up");
-    }else{
-         debug_print(" Down");
-    }
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x7580) & 0b1000000000011111;
-     debug_print("SERDES Mode:",false);
-    switch(val& 0b0000000000011111){
-        case 0b00010:
-             debug_print(" SGMII");
-            break;
-        case 0b10010:
-             debug_print(" HiSGMII");
-            break;
-        case 0b10110:
-             debug_print(" 2500BASE-X");
-            break;
-        case 0b11111:
-             debug_print(" Off");
-            break;
-            break;
-        default:
-             debug_print(" Unknown ",false);
-            hex_to_str_16(val& 0b0000000000011111,stor);
-            debug_print(stor);
-            break;
-    }
-    val = rtl8221b_read_reg(rtl8221b_addr,31,0xA434) & 0b0000011000110100;
-     debug_print("Eth Link:",false);
-    if((val& 0b0000000000000100) >> 2 == 1){
-         debug_print(" Up");
-    }else{
-         debug_print(" Down");
-    }
-    debug_print("Eth Mode:",false);
-    switch((val& 0b0000011000000000) >> 9){
-        case 0b00:
-            switch((val& 0b0000000000110000) >> 4){
-                case 0b00:
-                     debug_print(" 10M");
-                    break;
-                case 0b01:
-                     debug_print(" 100M");
-                    break;
-                case 0b10:
-                     debug_print(" 1G");
-                    break;
-                default:
-                     debug_print(" Unknown ",false);
-                    hex_to_str_16((val& 0b0000011000000000) >> 9,stor);
-                    debug_print(stor);
-                    break;
-            }
-            break;
-        case 0b01:
-             debug_print(" 2.5G");
-            break;
-        default:
-             debug_print(" Unknown ",false);
-            hex_to_str_16((val& 0b0000011000000000) >> 9,stor);
-            debug_print(stor);
-            break;
-    }
-    debug_print("Pin Status:",false);
-    uart.print_pin_state();
-}
-
-#endif
 #ifdef NDEBUG
 void debug_print(const char* request,bool new_line) {}
 #else
@@ -339,7 +340,8 @@ int main()
     sleep_ms(50);
 //    gpio_put(PHY_RST_PIN,true);
 //    sleep_ms(10);
-    console_print("RTL8221 Reset");
+//    console_print("RTL8221 Reset");
+    // sets speed to 2.5g
     rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
     rtl8221b_write_reg(rtl8221b_addr,30,0x697A,2);
     rtl8221b_read_reg(rtl8221b_addr,30,0x6a04);
@@ -349,9 +351,8 @@ int main()
     console_print("RTL8221 Registers Set");
 
 	multicore_launch_core1(core1_entry);
-    debug_print("core 2 Started");
 	while (true) {
-        loop2();
+        loop();
 	}
 
 	return 0;

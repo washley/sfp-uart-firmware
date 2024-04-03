@@ -82,10 +82,10 @@ void PIO_Uart::print_pin_state(){
     console_print("");
 }
 
-void PIO_Uart::set_gpio_state(int8_t pin){
+void PIO_Uart::set_gpio_state(uint8_t pin){
     uint8_t pin_array_size = sizeof(default_pin_states)/3;
     for (int i = 0; i < pin_array_size; i++) {
-        if(pin != -1 && pin !=default_pin_states[i].pin)
+        if(pin !=default_pin_states[i].pin)
             continue;
         //initialize pin
         gpio_init(default_pin_states[i].pin);
@@ -103,25 +103,41 @@ void PIO_Uart::set_gpio_state(int8_t pin){
         }
     }
 }
-bool PIO_Uart::valid_gpio_state(uint8_t pin){
+
+char *PIO_Uart::gpio_pin_name(uint8_t pin){
     uint8_t pin_array_size = sizeof(default_pin_states)/3;
     for (int i = 0; i < pin_array_size; i++) {
-        if(pin == default_pin_states[i].pin)
+        if(pin == gpio_translation[i].sfp_pin)
+            return gpio_translation[i].name;
+    }
+    return nullptr;
+}
+
+bool PIO_Uart::valid_gpio_pin(uint8_t pin){
+    uint8_t pin_array_size = sizeof(default_pin_states)/3;
+    for (int i = 0; i < pin_array_size; i++) {
+        if(pin == gpio_translation[i].sfp_pin)
             return true;
     }
     return false;
 }
 
-void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
+uint8_t PIO_Uart::translate_sfp_to_local(uint8_t pin){
+    uint8_t pin_array_size = sizeof(default_pin_states)/3;
+    for (int i = 0; i < pin_array_size; i++) {
+        if(pin == gpio_translation[i].sfp_pin)
+            return gpio_translation[i].local_pin;
+    }
+    return gpio_translation[9].local_pin;
+}
+
+void PIO_Uart::set_uart_pin(bool is_rx,uint8_t pin) {
     PIO pio = pio0;
-    int8_t old_pin = this->rx_pin;
-    int8_t new_pin = 0;
+    uint8_t old_pin = this->rx_pin;
+    uint8_t new_pin = 21;
 
     //disable interrupts while changing pins for receive
-    if(is_rx) {
-        irq_set_enabled(this->h_uart_irq, false);
-        irq_set_enabled(this->p_uart_irq, false);
-    }else {
+    if(!is_rx){
         // if not rx then chosoe other pio
         pio = pio1;
         old_pin = this->tx_pin;
@@ -129,17 +145,46 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
 
 
 
-    //If its a useable pin, use it. Otherwise use hardware UART
-    if(valid_gpio_state(pin)){
-        new_pin = pin;
+    //If its a useable pin, use it. Otherwise use dedicated UART pins
+    if(valid_gpio_pin(pin)){
+        new_pin = translate_sfp_to_local(pin);
+    }
+
+    // check if we are attempting to use the same pin twice, if so move it to the next available
+    if(is_rx){
+        if(new_pin == this->tx_pin){
+            new_pin = gpio_translation[9].local_pin;
+            if(this->tx_pin == gpio_translation[9].local_pin){
+                new_pin = gpio_translation[8].local_pin;
+            }
+            char *name = gpio_pin_name(new_pin);
+            if(name) {
+                console_print("Pin already taken, moving to ",false);
+                console_print(name);
+            }else{
+                console_print("ERROR FINDING PIN");
+            }
+        }
+    }else{
+        if(new_pin == this->rx_pin){
+            new_pin = gpio_translation[9].local_pin; // NOLINT(cppcoreguidelines-narrowing-conversions)
+            if(this->rx_pin == gpio_translation[9].local_pin){
+                new_pin = gpio_translation[8].local_pin; // NOLINT(cppcoreguidelines-narrowing-conversions)
+            }
+            char *name = gpio_pin_name(new_pin);
+            if(name) {
+                console_print("Pin already taken, moving to ",false);
+                console_print(name);
+            }else{
+                console_print("ERROR FINDING PIN");
+            }
+        }
     }
 
     // disable state machine
     pio_sm_set_enabled(pio,0,false);
-    if(old_pin != -1) {
-        // disable old pin
-        set_gpio_state(old_pin);
-    }
+    // disable old pin
+    set_gpio_state(old_pin);
     // set the pin in the class
     if(is_rx){
         this->rx_pin = new_pin;
@@ -148,42 +193,28 @@ void PIO_Uart::set_uart_pin(bool is_rx,int8_t pin) {
     }
 
     //change to new pin
-    if(new_pin != -1) {
-        if(is_rx) {
-            pio_sm_set_consecutive_pindirs(pio, 0, new_pin, 1, false);
-            pio_gpio_init(pio, new_pin);
-            gpio_pull_up(new_pin);
-            pio_sm_set_in_pins(pio, 0, new_pin);
-            pio_sm_set_jmp_pin(pio, 0, new_pin);
-            pio_set_irq0_source_enabled(pio0,pis_sm0_rx_fifo_not_empty, true); // Set pio to tell us when the FIFO is NOT empty
-        }else {
-            pio_gpio_init(pio, new_pin);
-            pio_sm_set_pins_with_mask(pio, 0, 1u << new_pin, 1u << new_pin);
-            pio_sm_set_pindirs_with_mask(pio, 0, 1u << new_pin, 1u << new_pin);
-            pio_sm_set_out_pins(pio, 0, new_pin,1);
-            pio_sm_set_sideset_pins(pio, 0, new_pin);
-        }
-        pio_sm_set_enabled(pio,0,true);
-    }
-
-
-    // set interrupts at the end
     if(is_rx) {
-        if(new_pin != -1) {
-            irq_set_enabled(this->h_uart_irq, false);
-            irq_set_enabled(this->p_uart_irq, true);
-        }else{
-            irq_set_enabled(this->h_uart_irq, true);
-            irq_set_enabled(this->p_uart_irq, false);
-        }
+        pio_sm_set_consecutive_pindirs(pio, 0, new_pin, 1, false);
+        pio_gpio_init(pio, new_pin);
+        gpio_pull_up(new_pin);
+        pio_sm_set_in_pins(pio, 0, new_pin);
+        pio_sm_set_jmp_pin(pio, 0, new_pin);
+        pio_set_irq0_source_enabled(pio0,pis_sm0_rx_fifo_not_empty, true); // Set pio to tell us when the FIFO is NOT empty
+    }else {
+        pio_gpio_init(pio, new_pin);
+        pio_sm_set_pins_with_mask(pio, 0, 1u << new_pin, 1u << new_pin);
+        pio_sm_set_pindirs_with_mask(pio, 0, 1u << new_pin, 1u << new_pin);
+        pio_sm_set_out_pins(pio, 0, new_pin,1);
+        pio_sm_set_sideset_pins(pio, 0, new_pin);
     }
+    pio_sm_set_enabled(pio,0,true);
 }
 
 void PIO_Uart::set_baud(uint32_t set_baud) {
     this->baud = set_baud;
     uart_set_baudrate(UART_ID.inst, set_baud);
 
-    float div = (float) clock_get_hz(clk_sys) / (8 * this->baud);
+    float div = (float) clock_get_hz(clk_sys) / (8 * this->baud); // NOLINT(cppcoreguidelines-narrowing-conversions)
     //disable statemachine if not already disabled
     pio_sm_set_enabled(pio0, 0, false);
     irq_set_enabled(this->p_uart_irq, false);
@@ -214,17 +245,15 @@ void PIO_Uart::init() {
     // set PIO config
     pio_sm_config pio_config = uart_rx_program_get_default_config(this->rx_offset);
 
-    if (this->rx_pin != -1){
-        sm_config_set_in_pins(&pio_config, this->rx_pin);
-        sm_config_set_jmp_pin(&pio_config, this->rx_pin);
-    }
+    sm_config_set_in_pins(&pio_config, this->rx_pin);
+    sm_config_set_jmp_pin(&pio_config, this->rx_pin);
 
     // Shift to right, autopush disabled
     sm_config_set_in_shift(&pio_config, true, false, 32);
     sm_config_set_fifo_join(&pio_config, PIO_FIFO_JOIN_RX);
 
     // SM transmits 1 bit per 8 execution cycles.
-    float div = (float)clock_get_hz(clk_sys) / (8 * this->baud);
+    float div = (float)clock_get_hz(clk_sys) / (8 * this->baud); // NOLINT(cppcoreguidelines-narrowing-conversions)
     sm_config_set_clkdiv(&pio_config, div);
 
 
@@ -302,18 +331,13 @@ void PIO_Uart::init() {
     // SM transmits 1 bit per 8 execution cycles.
     sm_config_set_clkdiv(&c_tx, div);
 
-    if(this->tx_pin!=-1) {
-        pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin, 1u << this->tx_pin);
-        pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin, 1u << this->tx_pin);
-        pio_gpio_init(this->tx_pio, this->tx_pin);
-        sm_config_set_out_pins(&c_tx, this->tx_pin, 1);
-        sm_config_set_sideset_pins(&c_tx, this->tx_pin);
-        pio_sm_init(this->tx_pio, this->tx_sm, this->tx_offset, &c_tx);
-        pio_sm_set_enabled(this->tx_pio, this->tx_sm, true);
-    }else{
-        pio_sm_init(this->tx_pio, this->tx_sm, this->tx_offset, &c_tx);
-        pio_sm_set_enabled(this->tx_pio, this->tx_sm, false);
-    }
+    pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin, 1u << this->tx_pin);
+    pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin, 1u << this->tx_pin);
+    pio_gpio_init(this->tx_pio, this->tx_pin);
+    sm_config_set_out_pins(&c_tx, this->tx_pin, 1);
+    sm_config_set_sideset_pins(&c_tx, this->tx_pin);
+    pio_sm_init(this->tx_pio, this->tx_sm, this->tx_offset, &c_tx);
+    pio_sm_set_enabled(this->tx_pio, this->tx_sm, true);
 
     // If greater than 29 its disabled
     if(UART_ID.con_led_pin < 30) {
