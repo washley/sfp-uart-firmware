@@ -22,9 +22,7 @@ uart_id_t UART_ID = {
         .irq = UART1_IRQ,
         .tx_pin = 21,
         .rx_pin = 20,
-        .con_led_pin = 24,
-        .rx_led_pin = 25,
-        .tx_led_pin = 30
+        .con_led_pin = 24
 };
 
 void update_uart_cfg()
@@ -344,17 +342,6 @@ void PIO_Uart::init() {
         gpio_init(UART_ID.con_led_pin);
         gpio_set_dir(UART_ID.con_led_pin, GPIO_OUT);
     }
-
-    if(UART_ID.rx_led_pin < 30) {
-        gpio_init(UART_ID.rx_led_pin);
-        gpio_set_dir(UART_ID.rx_led_pin, GPIO_OUT);
-    }
-
-    if(UART_ID.tx_led_pin < 30) {
-        gpio_init(UART_ID.tx_led_pin);
-        gpio_set_dir(UART_ID.tx_led_pin, GPIO_OUT);
-    }
-
 
     /* USB CDC LC */
     UART_DATA.usb_lc.bit_rate = DEF_BIT_RATE;

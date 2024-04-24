@@ -19,6 +19,10 @@ extern "C" {
 #define HW_UART_TX  28
 #define HW_UART_RX  29
 
+#define RTL_LINK_PIN 25
+
+#define SFP_EN_PIN 8
+
 #define MDIO_PIN 10
 #define MDC_PIN 11
 #define PHY_RST_PIN 3

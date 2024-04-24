@@ -29,8 +29,6 @@ typedef struct {
     uint8_t tx_pin;
     uint8_t rx_pin;
     uint8_t con_led_pin;
-    uint8_t rx_led_pin;
-    uint8_t tx_led_pin;
 } uart_id_t;
 
 typedef struct {

@@ -18,10 +18,14 @@ const char * cmds [] = { "i2cget",
                          "rtl_reset",
                          "set_rtl_speed",
                          "get_rtl_mode",
+                         "enable_sfp",
+                         "disable_sfp",
+                         "cycle_sfp",
                          "update_fw",
                          "version",
                          "help"
 };
+extern uint8_t rtl_speed;
 
 const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
                         "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
@@ -32,6 +36,9 @@ const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or mor
                         "Resets media converter IC",
                         "Set the speed of the media converter, from 1G to 2.5G",
                         "Get the current speed and link status of the media converter",
+                        "Disables power to the SFP Module",
+                        "Enables power to the SFP Module",
+                        "Power cycles the SFP Module",
                         "reboots device into msc flash mode",
                         "get SFP-BUDDY version",
                         "prints help for commands"
@@ -46,8 +53,11 @@ void (*func_ptr[])() = {cdc_i2c_get,
                        cdc_set_rx_pin,
                        cdc_set_tx_pin,
                        cdc_rtl_reset,
-                       set_rtl_speed,
+                       cdc_set_rtl_speed,
                        cdc_get_rtl_mode,
+                       cdc_disable_sfp,
+                       cdc_enable_sfp,
+                       cdc_cycle_sfp,
                        cdc_update_fw,
                        cdc_version,
                        cdc_help
@@ -211,7 +221,7 @@ void usb_console_write_bytes()
         mutex_exit(&CONSOLE_DATA.uart_mtx);
 
         if (count)
-            tud_cdc_n_write_flush(1);
+            tud_cdc_n_write_flush(1); 
     }
 }
 
@@ -655,7 +665,7 @@ void cdc_gstate(){
     cdc_print_to_usb(str);
 }
 
-void set_rtl_speed(){
+void cdc_set_rtl_speed(){
     uint8_t arg_buffer[50];
     uint8_t data[5];
     uint8_t base = 16;
@@ -685,38 +695,38 @@ void set_rtl_speed(){
         cdc_print_to_usb("set_rtl_speed requires 1 arguments\r\n>");
         return;
     }
-    uint rtl8221b_addr = 0;
-    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
-    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    rtl_speed = data[0];
     cdc_print_to_usb(" Setting 697a to ");
     char hex[4];
     memset(hex,0,4);
-    hex_to_str_16((val & 0b1111111111000000)+data[0],hex);
+    uint16_t val = rtl8221b_read_reg(0,30,0x697A);
+    hex_to_str_16((val & 0b1111111111000000)+rtl_speed,hex);
     cdc_print_to_usb(hex);
     cdc_print_to_usb(" \r\n");
-    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,(val & 0b1111111111000000)+data[0]);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
-    switch (data[0]) {
-        case 0:
-        case 2:
-        default:
-            rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
-            break;
-        case 1:
-        case 3:
-            rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd433);
-            break;
-    }
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
-    //update compatibility value
-    val = rtl8221b_read_reg(rtl8221b_addr,30,0x75B5);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x75B5,(val & 0b1111111111111000)+0x8);
+    set_rtl_speed();
 }
 
 void cdc_rtl_reset(){
     gpio_put(PHY_RST_PIN,false);
     sleep_ms(100);
     gpio_put(PHY_RST_PIN,true);
+}
+
+void cdc_disable_sfp(){
+    gpio_put(SFP_EN_PIN,false);
+    cdc_print_to_usb("SFP Power Disabled\r\n>");
+}
+
+void cdc_enable_sfp(){
+    gpio_put(SFP_EN_PIN,true);
+    cdc_print_to_usb("SFP Power Enabled\r\n>");
+}
+
+void cdc_cycle_sfp(){
+    gpio_put(SFP_EN_PIN,false);
+    sleep_ms(100);
+    gpio_put(SFP_EN_PIN,true);
+    cdc_print_to_usb("SFP Power Cycled\r\n>");
 }
 
 void cdc_get_rtl_mode(){

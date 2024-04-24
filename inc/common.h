@@ -23,5 +23,6 @@ static uint16_t mdio_write_sm_addr, mdio_read_sm_addr;
 
 void console_print(const char * inputl,bool newline=true);
 void debug_print(const char* request,bool new_line=true);
+void set_rtl_speed();
 
 #endif //PICO_SFP_UART_COMMON_H

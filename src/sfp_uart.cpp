@@ -177,10 +177,73 @@ void debug_print_mdio(){
 }
 #endif
 
+
 extern char g_PIOStateBuffer;
+uint8_t rtl_speed = 2;
 int con = 0;
+
+void set_rtl_speed(){
+    uint rtl8221b_addr = 0;
+    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,(val & 0b1111111111000000)+rtl_speed);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
+    switch (rtl_speed) {
+        case 0:
+        case 2:
+        default:
+            rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
+            break;
+        case 1:
+        case 3:
+            rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd433);
+            break;
+    }
+    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
+    //update compatibility value
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x75B5);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x75B5,(val & 0b1111111111111000)+0x8);
+}
+
+uint32_t lastCheckMs = 0;
+uint32_t lastRTLCheckMs = 0;
+uint32_t lastRTLSettingCheckMs = 0;
+bool RTL_RST = true;
+bool SET_RTL_SETTINGS = false;
+
+
+//This function resets the PHY until it gets a lock, no idea why I need todo this.
+void handle_rtl_reset(){
+    uint32_t msSinceBoot = to_ms_since_boot(get_absolute_time());
+
+    if (!RTL_RST && msSinceBoot - lastRTLCheckMs > 400){
+        gpio_put(PHY_RST_PIN,true);
+        RTL_RST=true;
+        lastRTLSettingCheckMs = msSinceBoot;
+        SET_RTL_SETTINGS = true;
+    }
+    if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 100){
+        set_rtl_speed();
+        SET_RTL_SETTINGS =false;
+    }
+
+    if (msSinceBoot - lastCheckMs > 5000){
+        lastCheckMs = to_ms_since_boot(get_absolute_time());
+        uint16_t val = rtl8221b_read_reg(0,30,0x758D);
+        if(val& 0b0000000000000100){
+            gpio_put(RTL_LINK_PIN, true);
+        }else{
+            // sets speed to last speed
+            gpio_put(RTL_LINK_PIN, false);
+            gpio_put(PHY_RST_PIN,false);
+            RTL_RST = false;
+            lastRTLCheckMs = to_ms_since_boot(get_absolute_time());
+        }
+    }
+}
+uint32_t loop_count;
 void loop2() {
-    debug_print("core 2 Started");
+    //debug_print("core 2 Started");
     tud_task();
     PD_UFP.run(); // Power Delivery on Core 2
     if (tud_cdc_n_connected(1)) {
@@ -189,6 +252,7 @@ void loop2() {
     }else{
         con = 0;
     }
+    handle_rtl_reset();
     if(gpio_get_out_level(UART_ID.con_led_pin)!= con) {
         gpio_put(UART_ID.con_led_pin, con);
         if(con) {
@@ -200,27 +264,26 @@ void loop2() {
             debug_print("CDC Console Disconnected");
         }
     }
-}
-uint32_t loop_count;
-void loop() {
-    uart.process();
-    rx_pin_timeout++;
+#ifndef NDEBUG
     loop_count++;
     if (loop_count >= INT32_MAX-2){
         loop_count = 0;
     }
-//    console_print("core 1 loop");
-    if (rx_pin_timeout > 5000) {
-        rx_pin_cnt = 0;
-        rx_pin_timeout = 0;
-        gpio_put(UART_ID.rx_led_pin, false);
-    }
-#ifndef NDEBUG
     if(loop_count % 45000 == 0) {
         debug_print_mdio();
         debug_print("");
     }
 #endif
+}
+
+void loop() {
+    uart.process();
+    rx_pin_timeout++;
+//    console_print("core 1 loop");
+    if (rx_pin_timeout > 5000) {
+        rx_pin_cnt = 0;
+        rx_pin_timeout = 0;
+    }
 }
 
 _Noreturn void core1_entry()
@@ -291,6 +354,16 @@ int main()
     static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
     console_print(clear);
     console_print("Initializing");
+    //link LEDs
+    gpio_init(RTL_LINK_PIN);
+    gpio_set_dir(RTL_LINK_PIN, GPIO_OUT);
+    gpio_pull_down(RTL_LINK_PIN);
+
+//    //SFP Pwr Control
+    gpio_init(SFP_EN_PIN);
+    gpio_set_dir(SFP_EN_PIN, GPIO_OUT);
+    gpio_put(SFP_EN_PIN,true);
+
     // Initiate I2c for screen and USB power delivery
     gpio_init(PD_I2C_SDA);
     gpio_set_function(PD_I2C_SDA, GPIO_FUNC_I2C);
@@ -338,17 +411,9 @@ int main()
     // Reset second core to prevent lockup in debug. And wait
 	multicore_reset_core1();
     sleep_ms(50);
-//    gpio_put(PHY_RST_PIN,true);
-//    sleep_ms(10);
-//    console_print("RTL8221 Reset");
-    // sets speed to 2.5g
-    rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
-    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,2);
-    rtl8221b_read_reg(rtl8221b_addr,30,0x6a04);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f10,0xd455);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x6f11,0x8020);
-    console_print("RTL8221 Registers Set");
+    gpio_put(PHY_RST_PIN,true);
+    sleep_ms(10);
+    console_print("RTL8221 Reset");
 
 	multicore_launch_core1(core1_entry);
 	while (true) {
