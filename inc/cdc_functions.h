@@ -80,6 +80,7 @@ void cdc_print_to_usb(const char *input_buf);
 void cdc_print_to_usb_len(const char *input_buf,uint32_t size);
 void hex_to_str (int iVal,char *output_buf);
 void append_string(char* buffer,const char* string);
+void append_string_len(char *buffer, const char *string,uint32_t len);
 void hex_to_str_16 (uint16_t iVal,char *output_buf);
 void hex_to_str_32 (uint32_t iVal,char *output_buf);
 

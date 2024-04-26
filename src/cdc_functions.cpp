@@ -36,8 +36,8 @@ const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or mor
                         "Resets media converter IC",
                         "Set the speed of the media converter, from 1G to 2.5G",
                         "Get the current speed and link status of the media converter",
-                        "Disables power to the SFP Module",
                         "Enables power to the SFP Module",
+                        "Disables power to the SFP Module",
                         "Power cycles the SFP Module",
                         "reboots device into msc flash mode",
                         "get SFP-BUDDY version",
@@ -55,8 +55,8 @@ void (*func_ptr[])() = {cdc_i2c_get,
                        cdc_rtl_reset,
                        cdc_set_rtl_speed,
                        cdc_get_rtl_mode,
-                       cdc_disable_sfp,
                        cdc_enable_sfp,
+                       cdc_disable_sfp,
                        cdc_cycle_sfp,
                        cdc_update_fw,
                        cdc_version,
@@ -360,13 +360,13 @@ void mdio_helper(bool write){
     memset(output_string,0,128);
     if(write){
         rtl8221b_write_reg(0,data[0],data[1],data[2]);
-        append_string(output_string,"Success\r\n");
+        append_string_len(output_string,"Success\r\n",128);
     }else{
         uint16_t r = rtl8221b_read_reg(0,data[0],data[1]);
         hex_to_str_16(r,output_string);
-        append_string(output_string,"\r\n");
+        append_string_len(output_string,"\r\n",128);
     }
-    cdc_print_to_usb( output_string);
+    cdc_print_to_usb_len( output_string,128);
 
 }
 
@@ -441,7 +441,7 @@ void i2c_helper(bool write){
         memcpy(p.buffer,&data[2],data_pos-2);
         r.hid_packet = &p;
         i2c_command(r,2); // I2C write address so we read the correct section
-        append_string(output_string,"\r\n");
+        append_string_len(output_string,"\r\n",128);
         if(r.hid_packet->status == 1){
             append_string(output_string,"Success");
         }else{
@@ -647,7 +647,7 @@ void cdc_gstate(){
     char str[10];
     // sprintf() to print num to str buffer
     sprintf(str, "%d", gpio_get_function(data[0]));
-    cdc_print_to_usb(str);
+    cdc_print_to_usb_len(str,10);
     cdc_print_to_usb("\r\n");
     cdc_print_to_usb("GPIO_OUT:");
     // sprintf() to print num to str buffer
@@ -701,7 +701,7 @@ void cdc_set_rtl_speed(){
     memset(hex,0,4);
     uint16_t val = rtl8221b_read_reg(0,30,0x697A);
     hex_to_str_16((val & 0b1111111111000000)+rtl_speed,hex);
-    cdc_print_to_usb(hex);
+    cdc_print_to_usb_len(hex,4);
     cdc_print_to_usb(" \r\n");
     set_rtl_speed();
 }
@@ -713,19 +713,25 @@ void cdc_rtl_reset(){
 }
 
 void cdc_disable_sfp(){
+    gpio_disable_pulls(SFP_EN_PIN);
+    gpio_set_dir(SFP_EN_PIN,GPIO_OUT);
     gpio_put(SFP_EN_PIN,false);
     cdc_print_to_usb("SFP Power Disabled\r\n>");
 }
 
 void cdc_enable_sfp(){
-    gpio_put(SFP_EN_PIN,true);
+    gpio_set_dir(SFP_EN_PIN,GPIO_IN);
+    gpio_pull_up(SFP_EN_PIN);
     cdc_print_to_usb("SFP Power Enabled\r\n>");
 }
 
 void cdc_cycle_sfp(){
+    gpio_disable_pulls(SFP_EN_PIN);
+    gpio_set_dir(SFP_EN_PIN,GPIO_OUT);
     gpio_put(SFP_EN_PIN,false);
     sleep_ms(100);
-    gpio_put(SFP_EN_PIN,true);
+    gpio_set_dir(SFP_EN_PIN,GPIO_IN);
+    gpio_pull_up(SFP_EN_PIN);
     cdc_print_to_usb("SFP Power Cycled\r\n>");
 }
 
@@ -869,8 +875,12 @@ void hex_to_str (int iVal,char *output_buf)
  * Adds a null to the end of the current buffer
  * */
 void append_string(char *buffer, const char *string) {
-    uint32_t input_len = strnlen(string,BUFFER_SIZE);
-    uint32_t current_pos = strnlen(buffer,BUFFER_SIZE);
+    append_string_len(buffer,string,BUFFER_SIZE);
+}
+
+void append_string_len(char *buffer, const char *string,uint32_t len){
+    uint32_t input_len = strnlen(string,MIN(len,BUFFER_SIZE));
+    uint32_t current_pos = strnlen(buffer,MIN(len,BUFFER_SIZE));
     char *ptr = &buffer[current_pos];
     memmove(ptr,string,input_len);
     ptr+=input_len;

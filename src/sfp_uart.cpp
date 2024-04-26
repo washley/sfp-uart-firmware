@@ -216,13 +216,13 @@ bool SET_RTL_SETTINGS = false;
 void handle_rtl_reset(){
     uint32_t msSinceBoot = to_ms_since_boot(get_absolute_time());
 
-    if (!RTL_RST && msSinceBoot - lastRTLCheckMs > 400){
+    if (!RTL_RST && msSinceBoot - lastRTLCheckMs > 100){
         gpio_put(PHY_RST_PIN,true);
         RTL_RST=true;
         lastRTLSettingCheckMs = msSinceBoot;
         SET_RTL_SETTINGS = true;
     }
-    if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 100){
+    if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 50){
         set_rtl_speed();
         SET_RTL_SETTINGS =false;
     }
@@ -275,15 +275,17 @@ void loop2() {
     }
 #endif
 }
-
+bool SFP_EN = false;
 void loop() {
     uart.process();
-    rx_pin_timeout++;
-//    console_print("core 1 loop");
-    if (rx_pin_timeout > 5000) {
-        rx_pin_cnt = 0;
-        rx_pin_timeout = 0;
+    // wait a bit to enable to SFP module
+    if(!SFP_EN && to_ms_since_boot(get_absolute_time()) > 1500) {
+        SFP_EN= true;
+        gpio_set_dir(SFP_EN_PIN, GPIO_IN);
+        gpio_pull_up(SFP_EN_PIN);
+        console_print("SFP Reset");
     }
+//    console_print("core 1 loop");
 }
 
 _Noreturn void core1_entry()
@@ -311,21 +313,16 @@ void debug_print(const char* request) {}
 #endif
 #endif
 void console_print(const char * input,bool new_line) {
-    //if there is console data and we can grab the mutex
-//    const cdc_response_t resp ={
-//            .uart_buffer = UART_DATA.uart_buffer,
-//            .uart_pos=&UART_DATA.uart_pos,
-//            .uart_mtx=UART_DATA.uart_mtx,
-//    };
-//    if(core1) {
-//        cdc_print_to_usb(resp, input);
-//    }
+    // if the console has been started, print there too
+    if(core1) {
+        cdc_print_to_usb(input);
+    }
     uart_puts(uart0, input);
     if(new_line){
-//        if(core1) {
-//            cdc_print_to_usb(resp, "\r\n");
-//        }
-        uart_puts(uart0, "\r\n");
+        if(core1) {
+            cdc_print_to_usb("\r\n");
+        }
+        uart_puts(uart0, "\r\n>");
     }
 }
 
@@ -361,8 +358,10 @@ int main()
 
 //    //SFP Pwr Control
     gpio_init(SFP_EN_PIN);
-    gpio_set_dir(SFP_EN_PIN, GPIO_OUT);
-    gpio_put(SFP_EN_PIN,true);
+    gpio_set_drive_strength(SFP_EN_PIN,GPIO_DRIVE_STRENGTH_8MA);
+    gpio_disable_pulls(SFP_EN_PIN);
+    gpio_set_dir(SFP_EN_PIN,GPIO_OUT);
+    gpio_put(SFP_EN_PIN,false);
 
     // Initiate I2c for screen and USB power delivery
     gpio_init(PD_I2C_SDA);
@@ -412,9 +411,6 @@ int main()
 	multicore_reset_core1();
     sleep_ms(50);
     gpio_put(PHY_RST_PIN,true);
-    sleep_ms(10);
-    console_print("RTL8221 Reset");
-
 	multicore_launch_core1(core1_entry);
 	while (true) {
         loop();
