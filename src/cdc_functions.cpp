@@ -444,9 +444,9 @@ void i2c_helper(bool write){
         i2c_command(r,2); // I2C write address so we read the correct section
         append_string_len(output_string,"\r\n",128);
         if(r.hid_packet->status == 1){
-            append_string(output_string,"Success");
+            append_string_len(output_string,"Success",7);
         }else{
-            append_string(output_string,"Error");
+            append_string_len(output_string,"Error",5);
         }
     }else {
         total_length = data[2];
@@ -462,7 +462,7 @@ void i2c_helper(bool write){
         if(requested_length < buffer_size) {
             buffer_size = requested_length;
         }
-        append_string(output_string,"\r\n");
+        append_string_len(output_string,"\r\n",2);
         while(requested_length>=buffer_size && requested_length >0 ) {
             p = (const hid_i2c_packet){ 0 };
             r.hid_packet = &p;
@@ -475,11 +475,11 @@ void i2c_helper(bool write){
             char hex[4];
             for (int i = 0; i < buffer_size; i++) {
                 hex_to_str(r.hid_packet->buffer[i], hex);
-                append_string(output_string," ");
-                append_string(output_string,hex);
+                append_string_len(output_string," ",1);
+                append_string_len(output_string,hex,4);
                 if ((i + 1) % 16 == 0) {
-                    append_string(output_string,"\r\n");
-                    cdc_print_to_usb( output_string);
+                    append_string_len(output_string,"\r\n",128);
+                    cdc_print_to_usb_len( output_string,128);
                     memset(output_string,0,128);
                 }
             }
@@ -489,7 +489,7 @@ void i2c_helper(bool write){
             }
         }
     }
-    cdc_print_to_usb( output_string);
+    cdc_print_to_usb_len( output_string,128);
     //cdc_print_to_usb("test\r\n>");
 }
 
@@ -653,17 +653,17 @@ void cdc_gstate(){
     cdc_print_to_usb("GPIO_OUT:");
     // sprintf() to print num to str buffer
     sprintf(str, "%d", gpio_get_out_level(data[0]));
-    cdc_print_to_usb(str);
+    cdc_print_to_usb_len(str,10);
     cdc_print_to_usb("\r\n");
     cdc_print_to_usb("GPIO_DIR:");
     // sprintf() to print num to str buffer
     sprintf(str, "%d", gpio_get_dir(data[0]));
-    cdc_print_to_usb(str);
+    cdc_print_to_usb_len(str,10);
     cdc_print_to_usb("\r\n");
     cdc_print_to_usb("GPIO_DRIVE:");
     // sprintf() to print num to str buffer
     sprintf(str, "%d", gpio_get_drive_strength(data[0]));
-    cdc_print_to_usb(str);
+    cdc_print_to_usb_len(str,10);
 }
 
 void cdc_set_rtl_speed(){
@@ -950,7 +950,7 @@ void cdc_init() {
 void cdc_version() {
 
     const char version[] = MAJOR_VERSION "." MINOR_VERSION "." BUILD_VERSION ;
-    cdc_print_to_usb(version);
+    cdc_print_to_usb_len(version,sizeof(version));
 }
 
 
