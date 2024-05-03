@@ -1,0 +1,162 @@
+//
+// Created by john on 8/24/23.
+//
+#include "pico/stdlib.h"
+#include "mdio.h"
+#include "config.h"
+ uint  rtl8221b_mdio_clock(bool read,uint bit)
+{
+    sleep_us(1);
+    gpio_put(MDC_PIN, false);
+    if(!read) {
+        if (bit) {
+            gpio_set_dir(MDIO_PIN, GPIO_IN);
+        } else {
+            gpio_set_dir(MDIO_PIN, GPIO_OUT);
+            gpio_put(MDIO_PIN, false);
+        }
+    }
+    sleep_us(1);
+    gpio_put(MDC_PIN, true);
+    asm("nop");
+    if(read) {
+        bit = gpio_get(MDIO_PIN);
+    }
+    return bit;
+}
+
+uint16_t rtl8221b_read_mdio(uint addr,uint st,uint op, uint reg)
+{
+
+    // PRE_32
+    for (int i = 0; i < 34; i++) {
+        rtl8221b_mdio_clock(false,1);
+    }
+
+    // ST
+    for (int i = 0; i < 2; i++) {
+        uint bit = (st >> (1 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // OP
+    for (int i = 0; i < 2; i++) {
+        uint bit = (op >> (1 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // PA5
+    for (int i = 0; i < 5; i++) {
+        uint bit = (addr >> (4 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // RA5
+    for (int i = 0; i < 5; i++) {
+        uint bit = (reg >> (4 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // TA
+    gpio_set_dir(MDIO_PIN, GPIO_IN);
+    rtl8221b_mdio_clock(true,0);
+    rtl8221b_mdio_clock(true,0);
+
+    uint16_t data = 0;
+
+    for (int i = 0; i < 16; i++) {
+        data <<= 1;
+
+        data |= rtl8221b_mdio_clock(true,0);
+    }
+    for (int i = 0; i < 50; i++) {
+        rtl8221b_mdio_clock(false,1);
+    }
+
+    return data;
+}
+
+void rtl8221b_write_mdio(uint addr,uint st,uint op, uint reg, uint val)
+{
+
+    // PRE_32
+    for (int i = 0; i < 34; i++) {
+        rtl8221b_mdio_clock(false,1);
+    }
+
+    // ST
+    for (int i = 0; i < 2; i++) {
+        uint bit = (st >> (1 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // OP
+    for (int i = 0; i < 2; i++) {
+        uint bit = (op >> (1 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // PA5
+    for (int i = 0; i < 5; i++) {
+        uint bit = (addr >> (4 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // RA5
+    for (int i = 0; i < 5; i++) {
+        uint bit = (reg >> (4 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    // TA
+    rtl8221b_mdio_clock(false,1);
+    rtl8221b_mdio_clock(false,0);
+
+    for (int i = 0; i < 16; i++) {
+        uint bit = (val >> (15 - i)) & 0x01;
+
+        rtl8221b_mdio_clock(false,bit);
+    }
+
+    gpio_set_dir(MDIO_PIN, GPIO_IN);
+    for (int i = 0; i < 40; i++) {
+        rtl8221b_mdio_clock(false,1);
+    }
+    sleep_us(1);
+    gpio_put(MDC_PIN, false);
+}
+
+void rtl8221b_write_reg(uint phy_addr,uint addr, uint reg, uint val) {
+    rtl8221b_write_mdio(phy_addr,0,0,addr,reg); //write to register 13 the address we want
+    rtl8221b_write_mdio(phy_addr,0,1,addr,val); //write to register 14 the register we want
+}
+
+uint16_t rtl8221b_read_reg(uint phy_addr,uint addr, uint reg) {
+    rtl8221b_write_mdio(phy_addr,0,0,addr,reg); //write to register 13 the address we want
+    uint16_t val = rtl8221b_read_mdio(phy_addr,0,2,addr); //write to register 14 the actual value
+    return val;
+}
+
+void rtl8221b_write_reg_22(uint phy_addr,uint addr, uint reg, uint val) {
+    rtl8221b_write_mdio(phy_addr,1,1,13,addr); //write to register 13 the address we want
+    rtl8221b_write_mdio(phy_addr,1,1,14,reg); //write to register 14 the register we want
+    rtl8221b_write_mdio(phy_addr,1,1,13,0x4000+addr); //write to register 13 b'01000000' + the address
+    rtl8221b_write_mdio(phy_addr,1,1,14,val); //write to register 14 the actual value
+}
+
+uint16_t rtl8221b_read_reg_22(uint phy_addr,uint addr, uint reg) {
+    rtl8221b_write_mdio(phy_addr,1,1,13,addr); //write to register 13 the address we want
+    rtl8221b_write_mdio(phy_addr,1,1,14,reg); //write to register 14 the register we want
+    rtl8221b_write_mdio(phy_addr,1,1,13,0x4000+addr); //write to register 13 b'01000000' + the address
+    uint16_t val = rtl8221b_read_mdio(phy_addr,1,2,14); //write to register 14 the actual value
+    return val;
+}
+
