@@ -13,6 +13,7 @@ build:
     - echo "Starting Build"
     - cd pico-sdk && git submodule update --init
     - cd lib/tinyusb && git submodule update --init hw/mcu/raspberry_pi/Pico-PIO-USB && git submodule update --init tools/uf2 && git submodule update --init tools/uf2 && cd ../../../
+    - sed 's/dev/${CI_COMMIT_SHORT_SHA}/' inc/version.h
     - cmake -B build && cmake --build build &&
     - cd build && find * -prune -name \* -exec cp {} ../ \;
   artifacts:

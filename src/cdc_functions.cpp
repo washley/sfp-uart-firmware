@@ -8,6 +8,7 @@
 #include <cctype>
 #include "pico/bootrom.h"
 #include "i2c_functions.h"
+#include "version.h"
 
 const char * cmds [] = { "i2cget",
                          "i2cset",
@@ -947,7 +948,9 @@ void cdc_init() {
 }
 
 void cdc_version() {
-    cdc_print_to_usb("1.0");
+
+    const char version[] = MAJOR_VERSION "." MINOR_VERSION "." BUILD_VERSION ;
+    cdc_print_to_usb(version);
 }
 
 
