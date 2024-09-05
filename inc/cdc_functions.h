@@ -65,7 +65,10 @@ void cdc_set_tx_pin();
 void cdc_set_rx_pin();
 void cdc_mdio_read();
 void cdc_rtl_reset();
-void cdc_set_rtl_speed();
+void cdc_set_serdes_mode();
+void cdc_clear_serdes_speed();
+void cdc_set_eth_speed();
+void cdc_clear_eth_speed();
 void cdc_mdio_write();
 void cdc_update_fw();
 void cdc_help();
@@ -73,16 +76,21 @@ void cdc_get_rtl_mode();
 void cdc_enable_sfp();
 void cdc_disable_sfp();
 void cdc_cycle_sfp();
-void cdc_get_rtl_mode();
+void cdc_get_rtl_info();
+void cdc_rtl_led_status();
 void cdc_version();
+void cdc_eeprom_save();
+void cdc_eeprom_read();
 void cdc_carriage();
 void cdc_print_to_usb(const char *input_buf);
 void cdc_print_to_usb_len(const char *input_buf,uint32_t size);
 void hex_to_str (int iVal,char *output_buf);
-void append_string(char* buffer,const char* string);
+
+[[maybe_unused]] void append_string(char* buffer,const char* string);
 void append_string_len(char *buffer, const char *string,uint32_t len);
 void hex_to_str_16 (uint16_t iVal,char *output_buf);
-void hex_to_str_32 (uint32_t iVal,char *output_buf);
+
+[[maybe_unused]] void hex_to_str_32 (uint32_t iVal,char *output_buf);
 
 #endif
 #endif //PICO_SFP_UART_CDC_FUNCTIONS_H

@@ -102,7 +102,7 @@ static char usbd_serial[USBD_STR_SERIAL_LEN] = "000000000000";
 
 static const char *const usbd_desc_str[] = {
 	[USBD_STR_MANUF] = "Oops Electronics",
-	[USBD_STR_PRODUCT] = "SFP-Uart Header",
+	[USBD_STR_PRODUCT] = "SFP Media Buddy",
 	[USBD_STR_SERIAL] = usbd_serial,
 	[USBD_STR_CDC] = "Board CDC",
 	[STRING_DESC_VENDOR_0] = "Board I2C",
