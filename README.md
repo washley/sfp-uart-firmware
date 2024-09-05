@@ -14,6 +14,23 @@ All changes are automatically built using gitlab CI
 
 Large portions of this code were sourced from https://github.com/Nicolai-Electronics/rp2040-i2c-interface and https://github.com/Noltari/pico-uart-bridge 
 
+Latest firmware file can be found [here](https://gitlab.whinis.com/api/v4/projects/19/jobs/artifacts/master/raw/sfp_uart.uf2?job=build)
+
+## Building
+__________
+
+Checkout the repository
+
+run `git submodule update --init`
+
+cd directory into `pico-sdk`
+
+run `git submodule update --init` again
+
+generate cmake
+
+build desired release
+
 Disclaimer
 ----------
 
