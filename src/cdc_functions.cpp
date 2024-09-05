@@ -2,7 +2,6 @@
 #pragma ide diagnostic ignored "cppcoreguidelines-narrowing-conversions"
 #include "cdc_functions.h"
 #include <cstring>
-#include "pico/stdio.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cctype>
@@ -14,54 +13,72 @@ const char * cmds [] = { "i2cget",
                          "i2cset",
                          "mdio_write",
                          "mdio_read",
-                         "set_rx",
-                         "set_tx",
+                         "set_rx_pin",
+                         "set_tx_pin",
                          "rtl_reset",
-                         "set_rtl_speed",
-                         "get_rtl_mode",
+                         "rtl_set_serdes_mode",
+                         "rtl_clear_serdes_mode",
+                         "rtl_set_eth_speed",
+                         "rtl_clear_eth_speed",
+                         "rtl_get_info",
+                         "rtl_get_leds",
                          "enable_sfp",
                          "disable_sfp",
                          "cycle_sfp",
                          "update_fw",
+//                         "save_eeprom",
+//                         "read_eeprom",
                          "version",
                          "help"
 };
-extern uint8_t rtl_speed;
+extern uint8_t rtl_serdes_mode;
 
-const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n --hexlength if you want length to be a hex value",
-                        "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
-                        "[MMD] [REGISTER] [VALUE] sets the register to value",
-                        "[MMD] [REGISTER] reads the register ",
-                        "[PIN] Sets the rx pin for uart",
-                        "[PIN] Sets the tx pin for uart",
-                        "Resets media converter IC",
-                        "Set the speed of the media converter, from 1G to 2.5G",
-                        "Get the current speed and link status of the media converter",
-                        "Enables power to the SFP Module",
-                        "Disables power to the SFP Module",
-                        "Power cycles the SFP Module",
-                        "reboots device into msc flash mode",
-                        "get SFP-BUDDY version",
-                        "prints help for commands"
+const char * cmds_help [] = { "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c address \n     --hexlength if you want length to be a hex value",
+                              "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or more bytes to a i2c address",
+                              "[MMD] [REGISTER] [VALUE] sets the register to value",
+                              "[MMD] [REGISTER] reads the register ",
+                              "[PIN] Sets the rx pin for uart\r\n    Valid values are 0-9 with 2-9 being pins on the SFP socket",
+                              "[PIN] Sets the tx pin for uart\r\n    Valid values are 0-9 with 2-9 being pins on the SFP socket",
+                              "Resets media converter IC",
+                              "Set the mode of the media converter.\r\n    1 for manual \r\n    2 for auto\r\n    any other entry resets",
+                              "Reset the mode of the media converter to default values(auto)",
+                              "Set the speed of the ethernet port.\r\n    1 for 10M \r\n    2 for 100M\r\n    3 for 1G\r\n    4 for 2.5g\r\n    any other entry resets",
+                              "Reset speed of ethernet to default values(auto negotiate)",
+                              "Get the current speed and link status of the media converter",
+                              "Get the current led status",
+                              "Enables power to the SFP Module",
+                              "Disables power to the SFP Module",
+                              "Power cycles the SFP Module",
+                              "reboots device into msc flash mode",
+//                              "",
+//                              "",
+                              "get SFP-BUDDY version",
+                              "prints help for commands"
 };
 
 
 
 void (*func_ptr[])() = {cdc_i2c_get,
-                       cdc_i2c_set,
-                       cdc_mdio_write,
-                       cdc_mdio_read,
-                       cdc_set_rx_pin,
-                       cdc_set_tx_pin,
-                       cdc_rtl_reset,
-                       cdc_set_rtl_speed,
-                       cdc_get_rtl_mode,
-                       cdc_enable_sfp,
-                       cdc_disable_sfp,
-                       cdc_cycle_sfp,
-                       cdc_update_fw,
-                       cdc_version,
-                       cdc_help
+                        cdc_i2c_set,
+                        cdc_mdio_write,
+                        cdc_mdio_read,
+                        cdc_set_rx_pin,
+                        cdc_set_tx_pin,
+                        cdc_rtl_reset,
+                        cdc_set_serdes_mode,
+                        cdc_clear_serdes_speed,
+                        cdc_set_eth_speed,
+                        cdc_clear_eth_speed,
+                        cdc_get_rtl_info,
+                        cdc_rtl_led_status,
+                        cdc_enable_sfp,
+                        cdc_disable_sfp,
+                        cdc_cycle_sfp,
+                        cdc_update_fw,
+                        cdc_eeprom_save,
+                        cdc_eeprom_read,
+                        cdc_version,
+                        cdc_help
 };
 
 
@@ -69,7 +86,7 @@ int cmd_len = sizeof(cmds)/sizeof(cmds[0]);
 
 console_data_t CONSOLE_DATA;
 
-uint8_t uart_buf_get(){
+[[maybe_unused]] uint8_t uart_buf_get(){
     if(CONSOLE_DATA.uart_head_pos > CONSOLE_DATA.uart_tail_pos) {
         if (CONSOLE_DATA.uart_head_pos == 0) {
             CONSOLE_DATA.uart_head_pos = CDC_BUFFER_SIZE;
@@ -406,7 +423,7 @@ void i2c_helper(bool write){
             base = 10;
         }
         //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint16_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+        data[data_pos] = (uint16_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
         data_pos++;
@@ -518,7 +535,7 @@ void cdc_set_uart_pin(bool is_rx){
         memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
                MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
         //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
         data_pos++;
@@ -543,7 +560,8 @@ void cdc_set_tx_pin(){
 void cdc_set_rx_pin(){
     cdc_set_uart_pin(true);
 }
-void cdc_gdisable_pull(){
+
+[[maybe_unused]] void cdc_gdisable_pull(){
     uint8_t arg_buffer[50];
     uint8_t data[5];
     uint8_t base = 16;
@@ -559,7 +577,7 @@ void cdc_gdisable_pull(){
         memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
                MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
         //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
         data_pos++;
@@ -576,7 +594,8 @@ void cdc_gdisable_pull(){
     gpio_disable_pulls(data[0]);
     cdc_print_to_usb("success\r\n");
 }
-void cdc_gpull_dir(){
+
+[[maybe_unused]] void cdc_gpull_dir(){
     uint8_t arg_buffer[50];
     uint8_t data[5];
     uint8_t base = 16;
@@ -592,7 +611,7 @@ void cdc_gpull_dir(){
         memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
                MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
         //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
         data_pos++;
@@ -614,7 +633,8 @@ void cdc_gpull_dir(){
     }
     cdc_print_to_usb("success\r\n");
 }
-void cdc_gstate(){
+
+[[maybe_unused]] void cdc_gstate(){
     uint8_t arg_buffer[50];
     uint8_t data[5];
     uint8_t base = 16;
@@ -630,7 +650,7 @@ void cdc_gstate(){
         memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
                MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos , 50));
         //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
         data_pos++;
@@ -665,8 +685,7 @@ void cdc_gstate(){
     sprintf(str, "%d", gpio_get_drive_strength(data[0]));
     cdc_print_to_usb_len(str,10);
 }
-
-void cdc_set_rtl_speed(){
+void cdc_set_serdes_mode(){
     uint8_t arg_buffer[50];
     uint8_t data[5];
     uint8_t base = 16;
@@ -682,7 +701,7 @@ void cdc_set_rtl_speed(){
         memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
                MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
         //if there is an x assume hex value and skip first 2 characters
-        data[arg_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
 
         base = 16;
         data_pos++;
@@ -696,14 +715,112 @@ void cdc_set_rtl_speed(){
         cdc_print_to_usb("set_rtl_speed requires 1 arguments\r\n>");
         return;
     }
-    rtl_speed = data[0];
-    cdc_print_to_usb(" Setting 697a to ");
-    char hex[4];
-    memset(hex,0,4);
-    uint16_t val = rtl8221b_read_reg(0,30,0x697A);
-    hex_to_str_16((val & 0b1111111111000000)+rtl_speed,hex);
-    cdc_print_to_usb_len(hex,4);
-    cdc_print_to_usb(" \r\n");
+    uint8_t  speed = data[0];
+    cdc_print_to_usb(" Setting serdes mode to ");
+    auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
+    auto speedReg =speed_reg(eeprom_reg);
+    switch (speed) {
+        case 1:
+            speedReg.serdes_active = 1;
+            speedReg.serdes_mode = 0;
+            cdc_print_to_usb("2.5G manual \r\n");
+            break;
+        case 2:
+            speedReg.serdes_active = 1;
+            speedReg.serdes_mode = 2;
+            cdc_print_to_usb("2.5G (Auto) \r\n");
+            break;
+        default:
+            speedReg.serdes_active = 0;
+            speedReg.serdes_mode = 0;
+            cdc_print_to_usb("cleared \r\n");
+            break;
+
+    }
+    eeprom_ptr->save(0,(char)speedReg);
+    set_rtl_speed();
+}
+void cdc_clear_serdes_speed(){
+    cdc_print_to_usb(" clearing serdes mode \r\n");
+    auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
+    auto speedReg =speed_reg(eeprom_reg);
+    speedReg.serdes_active = 0;
+    speedReg.serdes_mode = 0;
+    eeprom_ptr->save(0,(char)speedReg);
+    set_rtl_speed();
+}
+void cdc_set_eth_speed(){
+    uint8_t arg_buffer[50];
+    uint8_t data[5];
+    uint8_t base = 16;
+    uint8_t arg_pos = 1;
+    uint8_t data_pos = 0;
+    while (arg_pos < 128) {
+        // skip any options
+        if(CONSOLE_DATA.cmd_list[arg_pos].key_start_pos != 0){
+            arg_pos++;
+            continue;
+        }
+        memset(arg_buffer,0,50);
+        memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
+               MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
+        //if there is an x assume hex value and skip first 2 characters
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+
+        base = 16;
+        data_pos++;
+        // if this command was "the end" then no more parsing required
+        if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
+            break;
+        }
+        arg_pos++;
+    }
+    if(data_pos < 1){
+        cdc_print_to_usb("set_rtl_speed requires 1 arguments\r\n>");
+        return;
+    }
+    uint8_t  speed = data[0];
+    cdc_print_to_usb(" Setting eth speed to ");
+    auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
+    auto speedReg =speed_reg(eeprom_reg);
+    switch (speed) {
+        case 1:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 0;
+            cdc_print_to_usb("10M \r\n");
+            break;
+        case 2:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 1;
+            cdc_print_to_usb("100M \r\n");
+            break;
+        case 3:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 2;
+            cdc_print_to_usb("1G \r\n");
+            break;
+        case 4:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 5;
+            cdc_print_to_usb("2.5G \r\n");
+            break;
+        default:
+            speedReg.eth_active = 0;
+            speedReg.eth_speed = 0;
+            cdc_print_to_usb("cleared \r\n");
+            break;
+
+    }
+    eeprom_ptr->save(0,(char)speedReg);
+    set_rtl_speed();
+}
+void cdc_clear_eth_speed(){
+    cdc_print_to_usb(" clearing eth speed \r\n");
+    auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
+    auto speedReg =speed_reg(eeprom_reg);
+    speedReg.eth_active = 0;
+    speedReg.eth_speed = 0;
+    eeprom_ptr->save(0,(char)speedReg);
     set_rtl_speed();
 }
 
@@ -736,7 +853,7 @@ void cdc_cycle_sfp(){
     cdc_print_to_usb("SFP Power Cycled\r\n>");
 }
 
-void cdc_get_rtl_mode(){
+void cdc_get_rtl_info(){
     uint rtl8221b_addr = 0;
     uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
     uint8_t mode = val &0b0000000000011111;
@@ -813,7 +930,6 @@ void cdc_get_rtl_mode(){
         case 0b11111:
             cdc_print_to_usb(" Off\r\n");
             break;
-            break;
         default:
             cdc_print_to_usb(" Unknown\r\n");
             break;
@@ -852,6 +968,86 @@ void cdc_get_rtl_mode(){
     }
 }
 
+void cdc_rtl_led_status(){
+    char output_string[128];
+    memset(output_string,0,128);
+    uint16_t r = rtl8221b_read_reg(0,31,0xD030);
+    hex_to_str_16(r,output_string);
+    append_string_len(output_string,"\r\n",128);
+    cdc_print_to_usb_len( output_string,128);
+    r = rtl8221b_read_reg(0,31,0xD032);
+    hex_to_str_16(r,output_string);
+    append_string_len(output_string,"\r\n",128);
+    cdc_print_to_usb_len( output_string,128);
+    r = rtl8221b_read_reg(0,31,0xD034);
+    hex_to_str_16(r,output_string);
+    append_string_len(output_string,"\r\n",128);
+    cdc_print_to_usb_len( output_string,128);
+    r = rtl8221b_read_reg(0,31,0xD036);
+    hex_to_str_16(r,output_string);
+    append_string_len(output_string,"\r\n",128);
+    cdc_print_to_usb_len( output_string,128);
+    r = rtl8221b_read_reg(0,31,0xD040);
+    hex_to_str_16(r,output_string);
+    append_string_len(output_string,"\r\n",128);
+    cdc_print_to_usb_len( output_string,128);
+}
+
+void cdc_eeprom_save(){
+    uint8_t arg_buffer[50];
+    uint8_t data[5];
+    uint8_t base = 16;
+    uint8_t arg_pos = 1;
+    uint8_t data_pos = 0;
+    while (arg_pos < 128) {
+        // skip any options
+        if(CONSOLE_DATA.cmd_list[arg_pos].key_start_pos != 0){
+            arg_pos++;
+            continue;
+        }
+        memset(arg_buffer,0,50);
+        memcpy(arg_buffer, &CONSOLE_DATA.cmd_buffer[CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
+               MIN(CONSOLE_DATA.cmd_list[arg_pos].value_end_pos - CONSOLE_DATA.cmd_list[arg_pos].value_start_pos, 50));
+        //if there is an x assume hex value and skip first 2 characters
+        data[data_pos] = (uint8_t)strtol(reinterpret_cast<const char *>(arg_buffer), nullptr, base);
+
+        base = 16;
+        data_pos++;
+        // if this command was "the end" then no more parsing required
+        if(CONSOLE_DATA.cmd_list[arg_pos].is_end || data_pos >=4){
+            break;
+        }
+        arg_pos++;
+    }
+    eeprom_ptr->save(0,data[0]);
+    char output_string[10];
+    append_string_len(output_string,"data:",10);
+    hex_to_str(data[0],output_string);
+    append_string_len(output_string,"\r\n",10);
+    cdc_print_to_usb_len( output_string,10);
+    cdc_print_to_usb("success\r\n");
+}
+void cdc_eeprom_read(){
+    char output_string[10];
+    uint8_t r = eeprom_ptr->read(0);
+    hex_to_str(r,output_string);
+    append_string_len(output_string,"\r\n",10);
+    cdc_print_to_usb_len( output_string,10);
+    cdc_print_to_usb("success\r\n");
+}
+
+void cdc_init() {
+    mutex_init(&CONSOLE_DATA.lc_mtx);
+    mutex_init(&CONSOLE_DATA.uart_mtx);
+    reset_cmd_list();
+}
+
+void cdc_version() {
+
+    const char version[] = MAJOR_VERSION "." MINOR_VERSION "." BUILD_VERSION ;
+    cdc_print_to_usb_len(version,sizeof(version));
+}
+
 void cdc_carriage(){
     // after we process command add a new line and a > to end to signify we can take a command
     cdc_print_to_usb("\r\n>");
@@ -875,7 +1071,7 @@ void hex_to_str (int iVal,char *output_buf)
  * Takes in the buffer you are writing too and the additional string
  * Adds a null to the end of the current buffer
  * */
-void append_string(char *buffer, const char *string) {
+[[maybe_unused]] void append_string(char *buffer, const char *string) {
     append_string_len(buffer,string,BUFFER_SIZE);
 }
 
@@ -903,7 +1099,8 @@ void hex_to_str_16 (uint16_t iVal,char *output_buf)
     }
     memmove(output_buf,sHex,5);
 }
-void hex_to_str_32 (uint32_t iVal,char *output_buf)
+
+[[maybe_unused]] void hex_to_str_32 (uint32_t iVal,char *output_buf)
 {
     char sHex[9];
     sHex[8] = '\0';
@@ -939,18 +1136,6 @@ void cdc_print_to_usb_len(const char * input_buf,uint32_t size){
     }
     mutex_exit(&CONSOLE_DATA.uart_mtx);
     uart_puts(uart0, input_buf);
-}
-
-void cdc_init() {
-    mutex_init(&CONSOLE_DATA.lc_mtx);
-    mutex_init(&CONSOLE_DATA.uart_mtx);
-    reset_cmd_list();
-}
-
-void cdc_version() {
-
-    const char version[] = MAJOR_VERSION "." MINOR_VERSION "." BUILD_VERSION ;
-    cdc_print_to_usb_len(version,sizeof(version));
 }
 
 

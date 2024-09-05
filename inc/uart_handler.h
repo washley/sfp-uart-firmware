@@ -66,7 +66,7 @@ class PIO_Uart
             {21,0,0}  // TX_USB Local Pin
     };
     struct gpio_translation gpio_translation [10] = {
-            //pin,pull enable,pull dir
+            //local pin ,sfp pin, name
             {4,3,"TX_DISABLE"},
             {7,2,"TX_Fault"},
             {6,8,"RX_LOS"},

@@ -179,16 +179,21 @@ void debug_print_mdio(){
 
 
 extern char g_PIOStateBuffer;
-uint8_t rtl_speed = 2;
+uint8_t rtl_serdes_mode = 2;
 int con = 0;
 
 void set_rtl_speed(){
+    auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
+    speed_reg r =speed_reg(eeprom_reg);
+    if(r.serdes_active){
+        rtl_serdes_mode = r.serdes_mode;
+    }
     uint rtl8221b_addr = 0;
     rtl8221b_write_reg(rtl8221b_addr,30,0x75f3,0); //undocumented thingy according to https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
     uint16_t val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
-    rtl8221b_write_reg(rtl8221b_addr,30,0x697A,(val & 0b1111111111000000)+rtl_speed);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A, (val & 0b1111111111000000) + rtl_serdes_mode);
     rtl8221b_write_reg(rtl8221b_addr,30,0x6a04,0x0503);
-    switch (rtl_speed) {
+    switch (rtl_serdes_mode) {
         case 0:
         case 2:
         default:
@@ -203,6 +208,26 @@ void set_rtl_speed(){
     //update compatibility value
     val = rtl8221b_read_reg(rtl8221b_addr,30,0x75B5);
     rtl8221b_write_reg(rtl8221b_addr,30,0x75B5,(val & 0b1111111111111000)+0x8);
+    if(r.eth_active){
+        val = rtl8221b_read_reg(rtl8221b_addr,30,0x7582);
+        uint16_t speed1 = r.eth_speed & 0x3;
+        uint16_t speed2 = (r.eth_speed & 0x4)<< 12;
+        val = (val & 0b1100111111111100)+speed1+speed2;
+            rtl8221b_write_reg(rtl8221b_addr,30,0x7852,val);
+    }
+    // cycle ETH link check
+    // Disable PCS LBK
+    val = rtl8221b_read_reg(rtl8221b_addr,31,0xA400);
+    rtl8221b_write_reg(rtl8221b_addr,31,0xA400,(val & 0b1011111111111111) | (1 <<14));
+    while((rtl8221b_read_reg(rtl8221b_addr,31,0xA434) & 0x4) == 0){
+        sleep_ms(1);
+    }
+    // enable PCS LBK
+    val = rtl8221b_read_reg(rtl8221b_addr,31,0xA400);
+    rtl8221b_write_reg(rtl8221b_addr,31,0xA400,(val & 0b1011111111111111));
+    // Force ethernet up
+    val = rtl8221b_read_reg(rtl8221b_addr,30,0x697A);
+    rtl8221b_write_reg(rtl8221b_addr,30,0x697A, (val & 0b011111111111111) + (1<<15));
 }
 
 uint32_t lastCheckMs = 0;
@@ -224,6 +249,12 @@ void handle_rtl_reset(){
     }
     if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 50){
         set_rtl_speed();
+        // Set RTL LED Config
+        rtl8221b_write_reg(0,31,0xD032,0b0000000000000000); // LED0 On all speeds
+        rtl8221b_write_reg(0,31,0xD034,0b0000000000000000); // LED1 On 1000mbps
+        rtl8221b_write_reg(0,31,0xD036,0b0000000000000000); // LED2 On 2.5gbps
+        uint16_t val = rtl8221b_read_reg(0,31,0xD040);
+        rtl8221b_write_reg(0,31,0xD040,(val & 0b1111111111100000)); // only LED0 blinks
         SET_RTL_SETTINGS =false;
     }
 
@@ -232,6 +263,11 @@ void handle_rtl_reset(){
         uint16_t val = rtl8221b_read_reg(0,30,0x758D);
         if(val& 0b0000000000000100){
             gpio_put(RTL_LINK_PIN, true);
+//            rtl8221b_write_reg(0,31,0xD032,0b0000000000100000); // LED0 On all speeds
+//            rtl8221b_write_reg(0,31,0xD034,0b0000000000000    100); // LED1 On 1000mbps
+//            rtl8221b_write_reg(0,31,0xD036,0b0000000000100111); // LED2 On 2.5gbps
+//            uint16_t val = rtl8221b_read_reg(0,31,0xD040);
+//            rtl8221b_write_reg(0,31,0xD040,(val & 0b1111111111100000)+0b0000000000000100); // only LED0 blinks
         }else{
             // sets speed to last speed
             gpio_put(RTL_LINK_PIN, false);
@@ -264,16 +300,16 @@ void loop2() {
             debug_print("CDC Console Disconnected");
         }
     }
-#ifndef NDEBUG
-    loop_count++;
-    if (loop_count >= INT32_MAX-2){
-        loop_count = 0;
-    }
-    if(loop_count % 45000 == 0) {
-        debug_print_mdio();
-        debug_print("");
-    }
-#endif
+//#ifndef NDEBUG
+//    loop_count++;
+//    if (loop_count >= INT32_MAX-2){
+//        loop_count = 0;
+//    }
+//    if(loop_count % 45000 == 0) {
+//        debug_print_mdio();
+//        debug_print("");
+//    }
+//#endif
 }
 bool SFP_EN = false;
 void loop() {
@@ -297,7 +333,7 @@ _Noreturn void core1_entry()
     cdc_init();
 
     while (true) {
-        loop2();
+        loop();
     }
 }
 int itf;
@@ -314,14 +350,19 @@ void debug_print(const char* request) {}
 #endif
 void console_print(const char * input,bool new_line) {
     // if the console has been started, print there too
+    // But only if not in debug mode, odd things happen in debug releases
+#ifdef NDEBUG
     if(core1) {
         cdc_print_to_usb(input);
     }
+#endif
     uart_puts(uart0, input);
     if(new_line){
+#ifdef NDEBUG
         if(core1) {
             cdc_print_to_usb("\r\n");
         }
+#endif
         uart_puts(uart0, "\r\n>");
     }
 }
@@ -378,6 +419,10 @@ int main()
 
     console_print("PD Started");
 
+    // Create eeprom instance
+    auto eeprom_inst = eeprom_c();
+    eeprom_ptr = &eeprom_inst;
+
 	gpio_init(SFP_I2C_SDA);
     gpio_set_function(SFP_I2C_SDA, GPIO_FUNC_I2C);
     gpio_pull_up(SFP_I2C_SDA);
@@ -412,8 +457,9 @@ int main()
     sleep_ms(50);
     gpio_put(PHY_RST_PIN,true);
 	multicore_launch_core1(core1_entry);
+    sleep_ms(50);
 	while (true) {
-        loop();
+        loop2();
 	}
 
 	return 0;
