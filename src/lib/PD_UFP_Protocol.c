@@ -18,9 +18,9 @@
  *            - Chapter 6. Protocol Layer
  *
  */
- 
+
+#include "inc/lib/PD_UFP_Protocol.h"
 #include <string.h>
-#include "PD_UFP_Protocol.h"
 
 #define PD_SPECIFICATION_REVISION           0x2
 

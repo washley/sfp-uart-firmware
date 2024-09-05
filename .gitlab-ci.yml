@@ -1,9 +1,31 @@
 stages:
+  - lint
   - build
 
 variables:
   GIT_SUBMODULE_DEPTH: 2
 
+
+cpp-linter:
+  stage: lint
+  # No need to specify the next line if your default Docker image is already an alpine:
+  image: alpine:3.17
+  script:
+    - apk add clang-extra-tools
+    - find . -name '*.cpp' -exec clang-tidy --fix {} \; | tee clang-tidy.log
+    # Fail the job if errors were found:
+    - ! grep "Found compiler error" clang-tidy.log
+  rules:
+    # Executing for every commit on the main branch where C++ files were modified:
+    - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "master"
+      changes:
+        - "*.cpp"
+        - "**/*.cpp"
+    # Executing for every commit in a non-draft merge request where C++ files were modified
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TITLE !~ /^Draft:.*$/
+      changes:
+        - "*.cpp"
+        - "**/*.cpp"
 build:
   stage: build
   tags:

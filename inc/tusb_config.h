@@ -17,12 +17,12 @@
 #define CFG_TUD_CDC_RX_BUFSIZE 512
 #define CFG_TUD_CDC_TX_BUFSIZE 512
 
-#define CFG_TUD_VENDOR_EPSIZE     32
+#define CFG_TUD_VENDOR_EPSIZE 32
 #define CFG_TUD_VENDOR_EP_BUFSIZE 512
 #define CFG_TUD_VENDOR_RX_BUFSIZE 512
 #define CFG_TUD_VENDOR_TX_BUFSIZE 512
 
-#define CFG_TUD_HID_EP_BUFSIZE    64
+#define CFG_TUD_HID_EP_BUFSIZE 64
 
 #include "pico-sdk/lib/tinyusb/src/tusb_option.h"
 void usbd_serial_init(void);
