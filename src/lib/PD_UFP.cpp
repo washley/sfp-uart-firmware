@@ -15,13 +15,12 @@
  
 #include <cstring>
 
-#include "PD_UFP.h"
-#include "pico/time.h"
 #include "common.h"
+#include "inc/lib/PD_UFP.h"
+#include "pico/stdio.h"
+#include "pico/time.h"
 #include <cstdio>
 #include <cstring>
-#include "pico/stdio.h"
-
 
 #define t_PD_POLLING            100
 #define t_TypeCSinkWaitCap      350

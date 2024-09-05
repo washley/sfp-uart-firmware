@@ -1,3 +1,6 @@
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "fuchsia-statically-constructed-objects"
+#pragma ide diagnostic ignored "cppcoreguidelines-avoid-non-const-global-variables"
 #include <sys/cdefs.h>
 #include <valarray>
 // SPDX-License-Identifier: MIT
@@ -10,28 +13,27 @@
  */
 #include "common.h"
 #include "config.h"
-#include "uart_handler.h"
-#include "i2c_functions.h"
 #include "hardware/i2c.h"
-#include "pico/bootrom.h"
 #include "hardware/uart.h"
+#include "i2c_functions.h"
+#include "inc/lib/PD_UFP.h"
+#include "pico/bootrom.h"
 #include "pico/multicore.h"
 #include "pico/stdlib.h"
-#include "PD_UFP.h"
+#include "uart_handler.h"
 extern "C" {
 #include "tusb.h"
 }
 
 
 class PD_UFP_c PD_UFP;
+class cdc_handler cdc;
 
 #if !defined(MIN)
 #define MIN(a, b) ((a > b) ? b : a)
 #endif /* MIN */
 
 
-extern uint32_t rx_pin_timeout;
-extern int rx_pin_cnt;
 extern uart_id_t UART_ID;
 extern uart_data_t UART_DATA;
 PIO_Uart uart;
@@ -284,7 +286,7 @@ void loop2() {
     PD_UFP.run(); // Power Delivery on Core 2
     if (tud_cdc_n_connected(1)) {
         con = 1;
-        usb_cdc_console_process();
+        cdc.usb_cdc_console_process();
     }else{
         con = 0;
     }
@@ -326,11 +328,11 @@ void loop() {
 
 _Noreturn void core1_entry()
 {
-	tusb_init();
+    tusb_init();
     debug_print("core2");
     core1 = true;
     debug_print("enter core2 loop");
-    cdc_init();
+    cdc.cdc_init();
 
     while (true) {
         loop();
@@ -338,7 +340,8 @@ _Noreturn void core1_entry()
 }
 int itf;
 #ifdef NDEBUG
-void debug_print(const char* request,bool new_line) {}
+void debug_print([[maybe_unused]] const char* request,
+                 [[maybe_unused]] bool new_line) {}
 #else
 #if true
 void debug_print(const char * input,bool new_line ) {
@@ -353,14 +356,14 @@ void console_print(const char * input,bool new_line) {
     // But only if not in debug mode, odd things happen in debug releases
 #ifdef NDEBUG
     if(core1) {
-        cdc_print_to_usb(input);
+        cdc.cdc_print_to_usb(input);
     }
 #endif
     uart_puts(uart0, input);
     if(new_line){
 #ifdef NDEBUG
         if(core1) {
-            cdc_print_to_usb("\r\n");
+            cdc.cdc_print_to_usb("\r\n");
         }
 #endif
         uart_puts(uart0, "\r\n>");
@@ -371,7 +374,6 @@ void console_print(const char * input,bool new_line) {
 #pragma ide diagnostic ignored "EndlessLoop"
 int main()
 {
-    uint rtl8221b_addr = 0;
 	//set_sys_clock_khz(250000, false);
     set_sys_clock_48mhz();
 
@@ -458,10 +460,10 @@ int main()
     gpio_put(PHY_RST_PIN,true);
 	multicore_launch_core1(core1_entry);
     sleep_ms(50);
-	while (true) {
+    while (true) {
         loop2();
-	}
-
-	return 0;
+    }
 }
+#pragma clang diagnostic pop
+
 #pragma clang diagnostic pop

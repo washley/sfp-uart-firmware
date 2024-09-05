@@ -1,3 +1,5 @@
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "-*"
 
 /**
  * FUSB302_UFP.c
@@ -14,9 +16,9 @@
  * - VBUS sense low threshold at 4V, disable vbus_sense if request PPS below 4V
  * 
  */
- 
+
+#include "inc/lib/FUSB302_UFP.h"
 #include <string.h>
-#include "FUSB302_UFP.h"
 
 /* Switches0 : 02h */
 #define PU_EN2          (0x01 << 7)
@@ -594,3 +596,5 @@ FUSB302_ret_t FUSB302_alert(FUSB302_dev_t *dev, FUSB302_event_t * events)
     dev->state = FUSB302_STATE_UNATTACHED;
     return FUSB302_SUCCESS;
 }
+
+#pragma clang diagnostic pop
