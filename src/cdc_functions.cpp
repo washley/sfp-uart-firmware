@@ -16,8 +16,7 @@
 #include <string> // NOLINT(*-include-cleaner)
 #include <vector> // NOLINT(*-include-cleaner)
 
-
-[[maybe_unused]] uint8_t cdc_handler::uart_buf_get(){
+[[maybe_unused]] uint8_t cdc_handler::uart_buf_get() {
   if (this->CONSOLE_DATA.uart_head_pos > this->CONSOLE_DATA.uart_tail_pos) {
     if (this->CONSOLE_DATA.uart_head_pos == 0) {
       this->CONSOLE_DATA.uart_head_pos = CDC_BUFFER_SIZE;
@@ -31,9 +30,8 @@
     }
   }
   return static_cast<uint8_t>(
-      this->CONSOLE_DATA
-          .uart_buffer[(this->CONSOLE_DATA.uart_head_pos + 1) % CDC_BUFFER_SIZE] ==
-      0);
+      this->CONSOLE_DATA.uart_buffer[(this->CONSOLE_DATA.uart_head_pos + 1) %
+                                     CDC_BUFFER_SIZE] == 0);
 }
 
 void cdc_handler::uart_buf_put(uint8_t val) {
@@ -43,7 +41,8 @@ void cdc_handler::uart_buf_put(uint8_t val) {
     this->CONSOLE_DATA.uart_head_pos++;
   }
   this->CONSOLE_DATA
-      .uart_buffer[(this->CONSOLE_DATA.uart_head_pos - 1) % CDC_BUFFER_SIZE] = val;
+      .uart_buffer[(this->CONSOLE_DATA.uart_head_pos - 1) % CDC_BUFFER_SIZE] =
+      val;
 }
 
 /// Returns true if the buffer is empty
@@ -57,11 +56,13 @@ void cdc_handler::usb_console_read_bytes() {
     len = MIN(len, CDC_BUFFER_SIZE - this->CONSOLE_DATA.cmd_pos);
     if (len > 0) {
       // console is always on 1
-      tud_cdc_n_read(1, reinterpret_cast<void (*)>(this->CONSOLE_DATA.usb_buffer.data()), len); // NOLINT(*-pro-type-reinterpret-cast)
+      tud_cdc_n_read(
+          1, reinterpret_cast<void(*)>(this->CONSOLE_DATA.usb_buffer.data()),
+          len); // NOLINT(*-pro-type-reinterpret-cast)
     }
   }
   if (mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
-    for (auto& ptr : this->CONSOLE_DATA.usb_buffer) {
+    for (auto &ptr : this->CONSOLE_DATA.usb_buffer) {
       // if we get backspace or backspace that looks like delete
       if (ptr == 127) {
         ptr = 8; // sometimes backspace looks like delete.
@@ -75,10 +76,12 @@ void cdc_handler::usb_console_read_bytes() {
 
         // if last section was "--" then its a key value, set start position
         if (this->CONSOLE_DATA.cmd_pos > 2 &&
-            this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos - 1] == 45 &&
-            this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos - 2] == 45) {
-          this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].key_start_pos =
-              this->CONSOLE_DATA.cmd_pos;
+            this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos - 1] ==
+                45 &&
+            this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos - 2] ==
+                45) {
+          this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+              .key_start_pos = this->CONSOLE_DATA.cmd_pos;
         }
         // If it is not backspace
         if (ptr != 8) {
@@ -89,19 +92,21 @@ void cdc_handler::usb_console_read_bytes() {
             this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos] = 0;
             if (this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
                     .key_start_pos > 0) {
-              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].key_end_pos =
-                  this->CONSOLE_DATA.cmd_pos;
+              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                  .key_end_pos = this->CONSOLE_DATA.cmd_pos;
             } else {
-              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].value_end_pos =
-                  0;
+              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                  .value_end_pos = 0;
               if (this->CONSOLE_DATA.cmd_pos > 0) {
                 this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
                     .value_end_pos = this->CONSOLE_DATA.cmd_pos;
               }
             }
-            // if its a new line then when set the end and don't care about any other characters for now.
+            // if its a new line then when set the end and don't care about any
+            // other characters for now.
             if (ptr == '\r') {
-              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].is_end = true;
+              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                  .is_end = true;
               break;
             } else {
               if (this->CONSOLE_DATA.cmd_list_pos < 128) {
@@ -113,11 +118,14 @@ void cdc_handler::usb_console_read_bytes() {
             // value
             if (this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
                         .key_start_pos == 0 &&
-                this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos] != 45 &&
-                !this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].started) {
+                this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos] !=
+                    45 &&
+                !this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                     .started) {
               this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
                   .value_start_pos = this->CONSOLE_DATA.cmd_pos;
-              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].started = true;
+              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                  .started = true;
             }
           }
           this->CONSOLE_DATA.cmd_pos++;
@@ -148,7 +156,8 @@ void cdc_handler::usb_console_read_bytes() {
 
 void cdc_handler::usb_console_write_bytes() {
 
-  if (!uart_buf_empty() && mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
+  if (!uart_buf_empty() &&
+      mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
     uint32_t count = 0;
     // set the end to our head
     uint16_t end = this->CONSOLE_DATA.uart_head_pos;
@@ -164,17 +173,20 @@ void cdc_handler::usb_console_write_bytes() {
         end - this->CONSOLE_DATA.uart_tail_pos);
 
     // set new tail position
-    memset(&this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos], 0, count);
+    memset(&this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos], 0,
+           count);
     this->CONSOLE_DATA.uart_tail_pos =
         (this->CONSOLE_DATA.uart_tail_pos + count) % CDC_BUFFER_SIZE;
 
     // if we didn't clean out the circular buffer then finish it.
-    if (this->CONSOLE_DATA.uart_tail_pos == 0 && this->CONSOLE_DATA.uart_head_pos != 0) {
+    if (this->CONSOLE_DATA.uart_tail_pos == 0 &&
+        this->CONSOLE_DATA.uart_head_pos != 0) {
       count = tud_cdc_n_write(
           1, &this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos],
           this->CONSOLE_DATA.uart_head_pos - this->CONSOLE_DATA.uart_tail_pos);
       // if we didn't transfer it all then set the tail postition
-      memset(&this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos], 0, count);
+      memset(&this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos],
+             0, count);
       this->CONSOLE_DATA.uart_tail_pos =
           (this->CONSOLE_DATA.uart_tail_pos + count) % CDC_BUFFER_SIZE;
     }
@@ -186,34 +198,36 @@ void cdc_handler::usb_console_write_bytes() {
     }
   }
 }
-void cdc_handler::process_arguments(){
-//  bool read_as_hex = false;
-  array<uint8_t,50> arg_buffer;
+void cdc_handler::process_arguments() {
+  //  bool read_as_hex = false;
+  array<uint8_t, 50> arg_buffer;
   uint8_t arg_pos = 1;
   while (arg_pos < 128) {
     arg_buffer.fill(0);
-    memcpy(arg_buffer.data(),
-           &this->CONSOLE_DATA
-                .cmd_buffer[this->CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
-           MIN(this->CONSOLE_DATA.cmd_list[arg_pos].value_end_pos -
-                   this->CONSOLE_DATA.cmd_list[arg_pos].value_start_pos,
-               50));
+    memcpy(
+        arg_buffer.data(),
+        &this->CONSOLE_DATA
+             .cmd_buffer[this->CONSOLE_DATA.cmd_list[arg_pos].value_start_pos],
+        MIN(this->CONSOLE_DATA.cmd_list[arg_pos].value_end_pos -
+                this->CONSOLE_DATA.cmd_list[arg_pos].value_start_pos,
+            50));
     // skip any options
-//    if (this->CONSOLE_DATA.cmd_list[arg_pos].key_start_pos != 0) {
-//      if (strcmp("--hexlength",
-//                  reinterpret_cast<const char *>(arg_buffer.data()))==0) {
-//        read_as_hex = true;
-//        continue;
-//      }
-//      arg_pos++;
-//      continue;
-//    }
+    //    if (this->CONSOLE_DATA.cmd_list[arg_pos].key_start_pos != 0) {
+    //      if (strcmp("--hexlength",
+    //                  reinterpret_cast<const char *>(arg_buffer.data()))==0) {
+    //        read_as_hex = true;
+    //        continue;
+    //      }
+    //      arg_pos++;
+    //      continue;
+    //    }
     // if there is an x assume hex value and skip first 2 characters
     if (arg_buffer[1] == 'x') {
-      this->data[this->data_pos] =
-          static_cast<uint16_t>(strtol(reinterpret_cast<const char *>(&arg_buffer.data()[2]), nullptr, 16));
+      this->data[this->data_pos] = static_cast<uint16_t>(strtol(
+          reinterpret_cast<const char *>(&arg_buffer.data()[2]), nullptr, 16));
     } else {
-      this->data[this->data_pos] =static_cast<uint16_t>(strtol(reinterpret_cast<const char *>(&arg_buffer.data()[0]), nullptr, 10));
+      this->data[this->data_pos] = static_cast<uint16_t>(strtol(
+          reinterpret_cast<const char *>(&arg_buffer.data()[0]), nullptr, 10));
     }
 
     data_pos++;
@@ -226,9 +240,11 @@ void cdc_handler::process_arguments(){
 }
 
 void cdc_handler::usb_cdc_console_process() {
-  // if you set your baud to the magic baud reboot into bootloader mode, one of many methods to provide access to update
+  // if you set your baud to the magic baud reboot into bootloader mode, one of
+  // many methods to provide access to update
   tud_cdc_n_get_line_coding(1, &this->CONSOLE_DATA.usb_lc);
-  if (this->CONSOLE_DATA.usb_lc.bit_rate == PICO_STDIO_USB_RESET_MAGIC_BAUD_RATE) {
+  if (this->CONSOLE_DATA.usb_lc.bit_rate ==
+      PICO_STDIO_USB_RESET_MAGIC_BAUD_RATE) {
     reset_usb_boot(0, PICO_STDIO_USB_RESET_BOOTSEL_INTERFACE_DISABLE_MASK);
   }
   // read the waiting bytes from usb
@@ -249,13 +265,12 @@ size_t strnlen(const char *str, size_t max_len) {
     return max_len;
   }
   return end - str;
-
 }
 
 void cdc_handler::reset_cmd_list() {
   // Clear the command list
-  for (uint8_t cmd_reset_i = 0; cmd_reset_i < this->CONSOLE_DATA.cmd_list_pos + 1;
-       cmd_reset_i++) {
+  for (uint8_t cmd_reset_i = 0;
+       cmd_reset_i < this->CONSOLE_DATA.cmd_list_pos + 1; cmd_reset_i++) {
     this->CONSOLE_DATA.cmd_list[cmd_reset_i].is_end = false;
     this->CONSOLE_DATA.cmd_list[cmd_reset_i].key_end_pos = 0;
     this->CONSOLE_DATA.cmd_list[cmd_reset_i].key_start_pos = 0;
@@ -276,10 +291,11 @@ void cdc_handler::reset_cmd_list() {
 void cdc_handler::run_command() {
   cdc_print_to_usb("\n");
   for (int i = 0; i < cmds.size(); ++i) {
-    if (!strcmp(cmds.at(i).get_cmd().c_str(),
-                reinterpret_cast<const char *>(
-                    &this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_list[0]
-                                                 .value_start_pos]))) {
+    if (!strcmp(
+            cmds.at(i).get_cmd().c_str(),
+            reinterpret_cast<const char *>(
+                &this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_list[0]
+                                                   .value_start_pos]))) {
       cdc_function cdc_command = cmds.at(i).get_func();
       (*this.*cdc_command)();
       reset_cmd_list();
@@ -293,10 +309,11 @@ void cdc_handler::cmd_help() {
   if (!this->CONSOLE_DATA.cmd_list[0].is_end) {
     // copy command to buffer
     for (int i = 0; i < cmds.size(); ++i) {
-      if (!strcmp(cmds.at(i).get_cmd().c_str(),
-                  reinterpret_cast<const char *>(
-                      &this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_list[1]
-                                                   .value_start_pos]))) {
+      if (!strcmp(
+              cmds.at(i).get_cmd().c_str(),
+              reinterpret_cast<const char *>(
+                  &this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_list[1]
+                                                     .value_start_pos]))) {
         cdc_print_to_usb("\r\n");
         cdc_print_to_usb(cmds.at(i).get_help().c_str());
         return;
@@ -314,7 +331,8 @@ void cdc_handler::cmd_help() {
   }
 }
 
-void cdc_handler::cmd_update_fw() { // NOLINT(*-convert-member-functions-to-static)
+void cdc_handler::
+    cmd_update_fw() { // NOLINT(*-convert-member-functions-to-static)
   // reboot to bootsel
   reset_usb_boot(0, 0);
 }
@@ -336,7 +354,8 @@ void cdc_handler::mdio_helper(bool write) {
     rtl8221b_write_reg(0, data[0], data[1], data[2]);
     append_string_len(static_cast<char *>(output_string), "Success\r\n", 128);
   } else {
-    uint16_t reg = rtl8221b_read_reg(0, data[0], data[1]); // NOLINT(*-init-variables)
+    uint16_t reg =
+        rtl8221b_read_reg(0, data[0], data[1]); // NOLINT(*-init-variables)
     hex_to_str_16(reg, static_cast<char *>(output_string));
     append_string_len(static_cast<char *>(output_string), "\r\n", 128);
   }
@@ -350,6 +369,8 @@ void cdc_handler::cmd_mdio_write() {
   this->mdio_helper(true);
 }
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "altera-id-dependent-backward-branch"
 void cdc_handler::i2c_helper(bool write) {
   if (this->data_pos < 2) {
     if (write) {
@@ -363,7 +384,7 @@ void cdc_handler::i2c_helper(bool write) {
   hid_i2c_packet i2CPacket;
   i2CPacket.request = 7;
   i2CPacket.address = data[0];
-  uint8_t chip_address = data[0]; // NOLINT(*-init-variables)
+  uint8_t chip_address = data[0];   // NOLINT(*-init-variables)
   uint8_t eeprom_address = data[1]; // NOLINT(*-init-variables)
   uint32_t total_length = 0;
   char output_string[128]; // NOLINT(*-avoid-c-arrays)
@@ -396,7 +417,8 @@ void cdc_handler::i2c_helper(bool write) {
     uint16_t requested_length = total_length;
     buffer_size = std::min<int>(requested_length, buffer_size);
     append_string_len(static_cast<char *>(output_string), "\r\n", 2);
-    while (requested_length >= buffer_size && requested_length > 0) { // NOLINT(*-id-dependent-backward-branch)
+    while (requested_length >= buffer_size &&
+           requested_length > 0) { // NOLINT(*-id-dependent-backward-branch)
       i2CPacket = (const hid_i2c_packet){0};
       request.hid_packet = &i2CPacket;
       i2CPacket.request = 7;
@@ -406,10 +428,14 @@ void cdc_handler::i2c_helper(bool write) {
       i2CPacket.length = buffer_size;
       i2c_command(request, 2);
       char hex[4]; // NOLINT(*-avoid-c-arrays)
-      for (int i = 0; i < buffer_size; i++) { // NOLINT(*-id-dependent-backward-branch)
-        hex_to_str(request.hid_packet->buffer[i], static_cast<char *>(hex)); // NOLINT(*-pro-bounds-constant-array-index)
+      for (int i = 0; i < buffer_size;
+           i++) { // NOLINT(*-id-dependent-backward-branch)
+        hex_to_str(request.hid_packet->buffer[i], // NOLINT(*-pro-bounds-constant-array-index)
+                   static_cast<char *>(
+                       hex));
         append_string_len(static_cast<char *>(output_string), " ", 1);
-        append_string_len(static_cast<char *>(output_string), static_cast<char *>(hex), 4);
+        append_string_len(static_cast<char *>(output_string),
+                          static_cast<char *>(hex), 4);
         if ((i + 1) % 16 == 0) {
           append_string_len(static_cast<char *>(output_string), "\r\n", 128);
           cdc_print_to_usb_len(static_cast<char *>(output_string), 128);
@@ -423,6 +449,7 @@ void cdc_handler::i2c_helper(bool write) {
   cdc_print_to_usb_len(static_cast<char *>(output_string), 128);
   // cdc_print_to_usb("test\request\n>");
 }
+#pragma clang diagnostic pop
 
 void cdc_handler::cmd_i2c_get() { this->i2c_helper(false); }
 
@@ -580,7 +607,8 @@ void cdc_handler::cmd_clear_eth_speed() {
   set_rtl_speed();
 }
 
-void cdc_handler::cmd_rtl_reset() { // NOLINT(*-convert-member-functions-to-static)
+void cdc_handler::
+    cmd_rtl_reset() { // NOLINT(*-convert-member-functions-to-static)
   gpio_put(PHY_RST_PIN, false);
   sleep_ms(100);
   gpio_put(PHY_RST_PIN, true);
@@ -778,8 +806,10 @@ void cdc_handler::cdc_init() {
 
 void cdc_handler::cmd_version() {
 
-  const char version[] = MAJOR_VERSION "." MINOR_VERSION "." BUILD_VERSION; // NOLINT(*-avoid-c-arrays)
-  cdc_print_to_usb_len(version, sizeof(version)); // NOLINT(*-pro-bounds-array-to-pointer-decay, *-no-array-decay)
+  const char version[] = MAJOR_VERSION // NOLINT(*-avoid-c-arrays)
+      "." MINOR_VERSION "." BUILD_VERSION;
+  cdc_print_to_usb_len(version, sizeof(version)); // NOLINT(*-pro-bounds-array-to-pointer-decay,
+                                                  // *-no-array-decay)
 }
 
 void cdc_handler::cdc_carriage() {
@@ -787,8 +817,6 @@ void cdc_handler::cdc_carriage() {
   // take a command
   cdc_print_to_usb("\r\n>");
 }
-
-
 
 void cdc_handler::cdc_print_to_usb(const char *input_buf) {
   uint32_t const input_len = strnlen(input_buf, BUFFER_SIZE);
@@ -813,10 +841,10 @@ void cdc_handler::cdc_print_to_usb_len(const char *input_buf, uint32_t size) {
 }
 
 /*
-* Append String
-* Takes in the buffer you are writing too and the additional string
-* Adds a null to the end of the current buffer
-* */
+ * Append String
+ * Takes in the buffer you are writing too and the additional string
+ * Adds a null to the end of the current buffer
+ * */
 [[maybe_unused]] void append_string(char *buffer, const char *string) {
   append_string_len(buffer, string, BUFFER_SIZE);
 }
@@ -834,7 +862,6 @@ void append_string_len(char *buffer, const char *string, uint32_t len) {
 }
 #pragma clang diagnostic pop
 
-
 void hex_to_str(int iVal, char *output_buf) {
   char sHex[3]; // NOLINT(*-avoid-c-arrays)
   sHex[2] = '\0';
@@ -844,13 +871,12 @@ void hex_to_str(int iVal, char *output_buf) {
       c += 'A' - 10;
     } else {
       c += '0';
-}
+    }
     sHex[i] = c; // NOLINT(*-pro-bounds-constant-array-index)
-    iVal >>= 4; // NOLINT(*-signed-bitwise)
+    iVal >>= 4;  // NOLINT(*-signed-bitwise)
   }
   memmove(output_buf, static_cast<char *>(sHex), 3);
 }
-
 
 void hex_to_str_16(uint16_t iVal, char *output_buf) {
   char sHex[5]; // NOLINT(*-avoid-c-arrays)
@@ -861,9 +887,9 @@ void hex_to_str_16(uint16_t iVal, char *output_buf) {
       c += 'A' - 10;
     } else {
       c += '0';
-}
+    }
     sHex[i] = c; // NOLINT(*-pro-bounds-constant-array-index)
-    iVal >>= 4; // NOLINT(*-signed-bitwise)
+    iVal >>= 4;  // NOLINT(*-signed-bitwise)
   }
   memmove(output_buf, static_cast<char *>(sHex), 5);
 }
@@ -877,9 +903,9 @@ void hex_to_str_16(uint16_t iVal, char *output_buf) {
       c += 'A' - 10;
     } else {
       c += '0';
-}
+    }
     sHex[i] = c; // NOLINT(*-pro-bounds-constant-array-index)
-    iVal >>= 4; // NOLINT(*-signed-bitwise)
+    iVal >>= 4;  // NOLINT(*-signed-bitwise)
   }
   memmove(output_buf, static_cast<char *>(sHex), 9);
 }

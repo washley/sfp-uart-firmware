@@ -1,5 +1,4 @@
 #pragma clang diagnostic push
-#pragma ide diagnostic ignored "misc-include-cleaner"
 //
 // Created by john on 8/25/23.
 //
@@ -50,9 +49,10 @@ class cdc_handler;
 using cdc_function = void (cdc_handler:: *)();
 
 using cdc_function_package = struct cdc_function_package {
-  cdc_function_package(std::string c, std::string h, cdc_function f) // NOLINT(*-easily-swappable-parameters, *-identifier-length)
+  cdc_function_package(std::string c, std::string h, // NOLINT(*-easily-swappable-parameters, *-identifier-length)
+                       cdc_function f)
       : cmd(c), help(h), func(f) {
-  } // NOLINT(*-easily-swappable-parameters, *-identifier-length)
+  }
   [[nodiscard]] std::string get_cmd() const { return this->cmd; };
   [[nodiscard]] std::string get_help() const { return this->help; };
   [[nodiscard]] cdc_function get_func() const { return this->func; };
@@ -66,10 +66,9 @@ private:
 class cdc_handler {
 private:
   console_data_t CONSOLE_DATA{};
-  array<uint16_t,4> data;
+  array<uint16_t, 4> data;
   uint8_t data_pos = 0;
   const std::vector<cdc_function_package> cmds = { // NOLINT(*-avoid-const-or-ref-data-members)
-      // NOLINT(*-avoid-const-or-ref-data-members)
       cdc_function_package(
           "i2cget",
           "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c "

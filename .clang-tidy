@@ -1,5 +1,9 @@
 Checks: '*,-llvmlibc-*,-avoid-magic-numbers-*,-modernize-use-trailing-return-type,
 -misc-include-cleaner,-cppcoreguidelines-avoid-magic-numbers,-readability-magic-numbers,
 -altera-unroll-loops,-llvm-header-guard,-cppcoreguidelines-pro-type-reinterpret-cast, -misc-use-internal-linkage,
--fuchsia-default-arguments-calls,-altera-struct-pack-align'
+-fuchsia-default-arguments-calls,-altera-struct-pack-align,-cppcoreguidelines-macro-usage,
+-misc-use-internal-linkage,-*-id-dependent-backward-branch,-google-global-names-in-headers,
+-cppcoreguidelines-avoid-non-const-global-variables,-fuchsia-statically-constructed-objects,
+-llvm-include-order,-fuchsia-statically-constructed-objects,-cppcoreguidelines-pro-type-cstyle-cast,
+-cppcoreguidelines-pro-bounds-constant-array-index'
 WarningsAsErrors: '*'

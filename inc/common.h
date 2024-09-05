@@ -1,6 +1,7 @@
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "fuchsia-default-arguments-declarations"
-#pragma ide diagnostic ignored "cppcoreguidelines-avoid-non-const-global-variables"
+#pragma ide diagnostic ignored                                                 \
+    "cppcoreguidelines-avoid-non-const-global-variables"
 #pragma ide diagnostic ignored "misc-non-private-member-variables-in-classes"
 #pragma ide diagnostic ignored "altera-struct-pack-align"
 //
@@ -19,16 +20,18 @@ struct gpio_default_state {
 };
 
 struct gpio_translation { // NOLINT(*-pro-type-member-init)
-  uint8_t local_pin;
-  uint8_t sfp_pin;
-  char name[15] = "";
+  uint8_t local_pin{};
+  uint8_t sfp_pin{};
+  char name[15] = ""; // NOLINT(*-avoid-c-arrays)
 };
 
 struct speed_reg {
   speed_reg() = default;
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "hicpp-signed-bitwise"
-  explicit speed_reg(char data) : serdes_mode((data >> 6) & 0x3), serdes_active((data >> 5) & 0x1), eth_speed((data >> 2) & 0x7), eth_active((data >> 1) & 0x1) {};
+  explicit speed_reg(char data)
+      : serdes_mode((data >> 6) & 0x3), serdes_active((data >> 5) & 0x1),
+        eth_speed((data >> 2) & 0x7), eth_active((data >> 1) & 0x1) {};
 #pragma clang diagnostic pop
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "hicpp-signed-bitwise"

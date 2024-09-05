@@ -1,22 +1,32 @@
 SFP Uart Board
 =================================
 
-This firmware works for the SFP Buddy line of boards using a rp2040 as a usb->uart and i2c bridge. The code is setup in such as way that it supports basic UART PIO to GPIO 0,2,4,6,7,9,16,17,20, and 21
-The PIO for TX is setup to directly output whatever byte is inserted out on the pin, the PIO for RX is designed to DMA into a 2kb buffer that is then transferred to a USB CDC interface every loop of core 0
-A second CDC interface is used to configure the board and get information from the onboard ethernet PHY if on the board, read and write to the i2c bus on  SFP module, or modify UART settings. The second
-CDC interface also outputs debug information from the module.Due to limitations in drivers for both windows and linux in regards composite devices a different approach was taken for i2c. For I2C a hid 
-interface was established that using a custom hid report, limitations in HID reports limits the size of the report preventing reading entire eeprom addresses at once. With limitation in mind an arbitrary 
-32 byte return was selected. There is a secondary I2C bus that is used to communicate with a USB PD controller, eeprom, and optional I2C screen.
+This firmware works for the SFP Buddy line of boards using a rp2040 as a usb->uart and i2c bridge. The code is setup in
+such as way that it supports basic UART PIO to GPIO 0,2,4,6,7,9,16,17,20, and 21
+The PIO for TX is setup to directly output whatever byte is inserted out on the pin, the PIO for RX is designed to DMA
+into a 2kb buffer that is then transferred to a USB CDC interface every loop of core 0
+A second CDC interface is used to configure the board and get information from the onboard ethernet PHY if on the board,
+read and write to the i2c bus on SFP module, or modify UART settings. The second
+CDC interface also outputs debug information from the module.Due to limitations in drivers for both windows and linux in
+regards composite devices a different approach was taken for i2c. For I2C a hid
+interface was established that using a custom hid report, limitations in HID reports limits the size of the report
+preventing reading entire eeprom addresses at once. With limitation in mind an arbitrary
+32 byte return was selected. There is a secondary I2C bus that is used to communicate with a USB PD controller, eeprom,
+and optional I2C screen.
 
-More information on the development of this SFP debug project can be read at http://whinis.com/projects/SFP_Media_Buddy_and_why_SERDES_is_painful/1j1ef6s
+More information on the development of this SFP debug project can be read
+at http://whinis.com/projects/SFP_Media_Buddy_and_why_SERDES_is_painful/1j1ef6s
 
 All changes are automatically built using gitlab CI
 
-Large portions of this code were sourced from https://github.com/Nicolai-Electronics/rp2040-i2c-interface and https://github.com/Noltari/pico-uart-bridge 
+Large portions of this code were sourced from https://github.com/Nicolai-Electronics/rp2040-i2c-interface
+and https://github.com/Noltari/pico-uart-bridge
 
-Latest firmware file can be found [here](https://gitlab.whinis.com/api/v4/projects/19/jobs/artifacts/master/raw/sfp_uart.uf2?job=build)
+Latest firmware file can be
+found [here](https://gitlab.whinis.com/api/v4/projects/19/jobs/artifacts/master/raw/sfp_uart.uf2?job=build)
 
 ## Building
+
 __________
 
 Checkout the repository
@@ -34,7 +44,8 @@ build desired release
 Disclaimer
 ----------
 
-This software is provided without warranty, according to the MIT License, and should therefore not be used where it may endanger life, financial stakes, or cause discomfort and inconvenience to others.
+This software is provided without warranty, according to the MIT License, and should therefore not be used where it may
+endanger life, financial stakes, or cause discomfort and inconvenience to others.
 
 Raspberry Pi Pico Pinout
 ------------------------
