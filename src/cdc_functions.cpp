@@ -88,7 +88,7 @@ void cdc_handler::usb_console_read_bytes() {
           uart_buf_put(ptr); // add to uart buffer
 
           // if it is a space then we are separating commands or key from value
-          if (isspace(ptr) || ptr == '\r') {
+          if ((isspace(ptr) != 0) || ptr == '\r') {
             this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos] = 0;
             if (this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
                     .key_start_pos > 0) {
@@ -104,15 +104,15 @@ void cdc_handler::usb_console_read_bytes() {
             }
             // if its a new line then when set the end and don't care about any
             // other characters for now.
-            if (ptr == '\r') {
-              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
-                  .is_end = true;
-              break;
-            } else {
-              if (this->CONSOLE_DATA.cmd_list_pos < 128) {
-                this->CONSOLE_DATA.cmd_list_pos++;
+              if (ptr != '\r') {
+                  if (this->CONSOLE_DATA.cmd_list_pos < 128) {
+                      this->CONSOLE_DATA.cmd_list_pos++;
+                  }
+              } else {
+                  this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                          .is_end = true;
+                  break;
               }
-            }
           } else {
             // if its not a space and we have not stored a value yet. Store a
             // value
@@ -158,7 +158,7 @@ void cdc_handler::usb_console_write_bytes() {
 
   if (!uart_buf_empty() &&
       mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
-    uint32_t count = 0;
+    uint32_t count;
     // set the end to our head
     uint16_t end = this->CONSOLE_DATA.uart_head_pos;
 
@@ -198,11 +198,15 @@ void cdc_handler::usb_console_write_bytes() {
     }
   }
 }
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-simplify-subscript-expr"
 void cdc_handler::process_arguments() {
   //  bool read_as_hex = false;
-  array<uint8_t, 50> arg_buffer;
+  array<uint8_t, 50> arg_buffer={};
+  uint8_t base = 10;
   uint8_t arg_pos = 1;
   while (arg_pos < 128) {
+    base = 10;
     arg_buffer.fill(0);
     memcpy(
         arg_buffer.data(),
@@ -221,13 +225,22 @@ void cdc_handler::process_arguments() {
     //      arg_pos++;
     //      continue;
     //    }
+
+    //has something not a number in here, assume hex
+    for (auto ptr : arg_buffer){
+        if((ptr > 57 || ptr < 48 )&& ptr !=0){
+          base = 16;
+          break;
+        }
+    }
+
     // if there is an x assume hex value and skip first 2 characters
     if (arg_buffer[1] == 'x') {
       this->data[this->data_pos] = static_cast<uint16_t>(strtol(
           reinterpret_cast<const char *>(&arg_buffer.data()[2]), nullptr, 16));
     } else {
       this->data[this->data_pos] = static_cast<uint16_t>(strtol(
-          reinterpret_cast<const char *>(&arg_buffer.data()[0]), nullptr, 10));
+          reinterpret_cast<const char *>(&arg_buffer.data()[0]), nullptr, base));
     }
 
     data_pos++;
@@ -238,6 +251,7 @@ void cdc_handler::process_arguments() {
     arg_pos++;
   }
 }
+#pragma clang diagnostic pop
 
 void cdc_handler::usb_cdc_console_process() {
   // if you set your baud to the magic baud reboot into bootloader mode, one of
@@ -251,6 +265,8 @@ void cdc_handler::usb_cdc_console_process() {
   usb_console_read_bytes();
   // if we got a command, proccess it
   if (this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].is_end) {
+    this->data.fill(0);
+    this->data_pos = 0;
     process_arguments();
     run_command();
     cdc_carriage();
@@ -386,7 +402,7 @@ void cdc_handler::i2c_helper(bool write) {
   i2CPacket.address = data[0];
   uint8_t chip_address = data[0];   // NOLINT(*-init-variables)
   uint8_t eeprom_address = data[1]; // NOLINT(*-init-variables)
-  uint32_t total_length = 0;
+  uint32_t total_length;
   char output_string[128]; // NOLINT(*-avoid-c-arrays)
   memset(static_cast<char *>(output_string), 0, 128);
   if (write) {
@@ -527,7 +543,7 @@ void cdc_handler::cmd_set_serdes_mode() {
   }
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting serdes mode to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
@@ -546,16 +562,16 @@ void cdc_handler::cmd_set_serdes_mode() {
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 void cdc_handler::cmd_clear_serdes_mode() {
   cdc_print_to_usb(" clearing serdes mode \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   speedReg.serdes_active = 0;
   speedReg.serdes_mode = 0;
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 void cdc_handler::cmd_set_eth_speed() {
@@ -565,7 +581,7 @@ void cdc_handler::cmd_set_eth_speed() {
   }
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting eth speed to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
@@ -594,16 +610,16 @@ void cdc_handler::cmd_set_eth_speed() {
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 void cdc_handler::cmd_clear_eth_speed() {
   cdc_print_to_usb(" clearing eth speed \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   speedReg.eth_active = 0;
   speedReg.eth_speed = 0;
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 
@@ -791,7 +807,7 @@ void cdc_handler::cmd_eeprom_save() {
 }
 void cdc_handler::cmd_eeprom_read() {
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
-  uint8_t const reg = eeprom_ptr->read(0);
+  uint8_t const reg = eeprom_c::read(0);
   hex_to_str(reg, static_cast<char *>(output_string));
   append_string_len(static_cast<char *>(output_string), "\r\n", 10);
   cdc_print_to_usb_len(static_cast<char *>(output_string), 10);

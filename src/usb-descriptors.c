@@ -1,3 +1,6 @@
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "bugprone-easily-swappable-parameters"
+#pragma ide diagnostic ignored "readability-math-missing-parentheses"
 // SPDX-License-Identifier: MIT
 /*
  * Copyright 2023 John "Whinis" Turner
@@ -154,6 +157,8 @@ tud_descriptor_string_cb(uint8_t index,
   return desc_str;
 }
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "cert-err33-c"
 void usbd_serial_init(void) {
   uint8_t id[8]; // NOLINT(*-identifier-length)
 
@@ -163,3 +168,6 @@ void usbd_serial_init(void) {
            "%02X%02X%02X%02X%02X%02X%02X%02X", // NOLINT(*-err33-c)
            id[0], id[1], id[2], id[3], id[4], id[5], id[6], id[7]);
 }
+#pragma clang diagnostic pop
+
+#pragma clang diagnostic pop

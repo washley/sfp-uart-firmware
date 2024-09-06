@@ -16,7 +16,10 @@ void rtl8221b_sm_init();
 //
 // inline void mdio_read_init(pio pio, uint sm, uint addr, uint gpio);
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-identifier-length"
 void rtl8221b_write_mdio(uint addr, uint8_t op, uint reg, uint val);
+#pragma clang diagnostic pop
 
 void rtl8221b_write_reg(uint phy_addr, uint addr, uint reg, uint val);
 

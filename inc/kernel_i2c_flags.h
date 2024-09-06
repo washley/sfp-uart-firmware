@@ -1,3 +1,6 @@
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "bugprone-macro-parentheses"
+#pragma ide diagnostic ignored "cppcoreguidelines-macro-to-enum"
 #pragma once
 
 /* linux kernel flags */
@@ -51,3 +54,5 @@
       I2C_FUNC_SMBUS_WORD_DATA | I2C_FUNC_SMBUS_PROC_CALL |                    \
       I2C_FUNC_SMBUS_WRITE_BLOCK_DATA | I2C_FUNC_SMBUS_WRITE_BLOCK_DATA_PEC |  \
       I2C_FUNC_SMBUS_I2C_BLOCK
+
+#pragma clang diagnostic pop

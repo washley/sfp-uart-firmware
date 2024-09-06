@@ -50,7 +50,7 @@ using cdc_function = void (cdc_handler:: *)();
 
 using cdc_function_package = struct cdc_function_package {
   cdc_function_package(std::string c, std::string h, // NOLINT(*-easily-swappable-parameters, *-identifier-length)
-                       cdc_function f)
+                       cdc_function f) // NOLINT(*-identifier-length)
       : cmd(c), help(h), func(f) {
   }
   [[nodiscard]] std::string get_cmd() const { return this->cmd; };
