@@ -1,5 +1,4 @@
 #pragma clang diagnostic push
-#pragma ide diagnostic ignored "cppcoreguidelines-avoid-c-arrays"
 #pragma ide diagnostic ignored "fuchsia-statically-constructed-objects"
 #pragma ide diagnostic ignored                                                 \
     "cppcoreguidelines-avoid-non-const-global-variables"
@@ -43,18 +42,18 @@ bool core1 = false;
 
 #ifndef NDEBUG
 void debug_print_mdio() {
-  std::array<char,5> clear = {0x1b, 0x5b, 0x32, 0x4a, 0};
-  console_print(clear.data());
-  uint const rtl8221b_addr = 0;
+  static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0};
+  console_print(clear);
+  uint rtl8221b_addr = 0;
   char stor[15];
   uint16_t val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
   debug_print("Link(0x697A.15):", false);
-  if ((val & 0x8000) != 0) {
+  if (val & 0x8000) {
     debug_print(" Yes");
   } else {
     debug_print(" No");
   }
-  uint8_t const mode = val & 0b0000000000011111;
+  uint8_t mode = val & 0b0000000000011111;
   debug_print("SDS option mode(0x697A.5:0):", false);
   switch (mode) {
   case 0:
@@ -71,8 +70,8 @@ void debug_print_mdio() {
     break;
   default:
     debug_print(" Unknown ", false);
-    hex_to_str_16(mode, static_cast<char *>(stor));
-    debug_print(static_cast<char *>(stor));
+    hex_to_str_16(mode, stor);
+    debug_print(stor);
     break;
   }
 
@@ -87,32 +86,32 @@ void debug_print_mdio() {
     break;
   default:
     debug_print(" Unknown ", false);
-    hex_to_str_16(val >> 8, static_cast<char *>(stor));
-    debug_print(static_cast<char *>(stor));
+    hex_to_str_16(val >> 8, stor);
+    debug_print(stor);
     break;
   }
   val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x758C) & 0b0000000000000001;
   debug_print("SERDES Signal Detect(0x758C.0):", false);
-  if (val != 0) {
+  if (val) {
     debug_print(" Yes");
   } else {
     debug_print(" No");
   }
   val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x758D);
   debug_print("SERDES Link(0x758D.3):", false);
-  if ((val & 0b0000000000000010) != 0) {
+  if (val & 0b0000000000000010) {
     debug_print(" Up");
   } else {
     debug_print(" Down");
   }
   debug_print("SERDES All Channel OK (0x758D.2):", false);
-  if ((val & 0b0000000000000100) != 0) {
+  if (val & 0b0000000000000100) {
     debug_print(" Yes");
   } else {
     debug_print(" No");
   }
   debug_print("SERDES Link Change (0x758D.1):", false);
-  if ((val & 0b0000000000001000) != 0) {
+  if (val & 0b0000000000001000) {
     debug_print(" Up");
   } else {
     debug_print(" Down");
@@ -135,8 +134,8 @@ void debug_print_mdio() {
     break;
   default:
     debug_print(" Unknown ", false);
-    hex_to_str_16(val & 0b0000000000011111, static_cast<char *>(stor));
-    debug_print(static_cast<char *>(stor));
+    hex_to_str_16(val & 0b0000000000011111, stor);
+    debug_print(stor);
     break;
   }
   val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA434) & 0b0000011000110100;
@@ -161,8 +160,8 @@ void debug_print_mdio() {
       break;
     default:
       debug_print(" Unknown ", false);
-      hex_to_str_16((val & 0b0000011000000000) >> 9, static_cast<char *>(stor));
-      debug_print(static_cast<char *>(stor));
+      hex_to_str_16((val & 0b0000011000000000) >> 9, stor);
+      debug_print(stor);
       break;
     }
     break;
@@ -171,8 +170,8 @@ void debug_print_mdio() {
     break;
   default:
     debug_print(" Unknown ", false);
-    hex_to_str_16((val & 0b0000011000000000) >> 9, static_cast<char *>(stor));
-    debug_print(static_cast<char *>(stor));
+    hex_to_str_16((val & 0b0000011000000000) >> 9, stor);
+    debug_print(stor);
     break;
   }
   debug_print("Pin Status:", false);
@@ -185,12 +184,12 @@ uint8_t rtl_serdes_mode = 2;
 int con = 0;
 
 void set_rtl_speed() {
-  auto eeprom_reg = speed_reg(eeprom_c::read(0));
-  auto speedReg = speed_reg(eeprom_reg);
-  if (speedReg.serdes_active) {
-    rtl_serdes_mode = speedReg.serdes_mode;
+  auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
+  speed_reg r = speed_reg(eeprom_reg);
+  if (r.serdes_active) {
+    rtl_serdes_mode = r.serdes_mode;
   }
-  uint const rtl8221b_addr = 0;
+  uint rtl8221b_addr = 0;
   rtl8221b_write_reg(
       rtl8221b_addr, 30, 0x75f3,
       0); // undocumented thingy according to
@@ -215,10 +214,10 @@ void set_rtl_speed() {
   val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x75B5);
   rtl8221b_write_reg(rtl8221b_addr, 30, 0x75B5,
                      (val & 0b1111111111111000) + 0x8);
-  if (speedReg.eth_active) {
+  if (r.eth_active) {
     val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x7582);
-    uint16_t const speed1 = speedReg.eth_speed & 0x3;
-    uint16_t const speed2 = (speedReg.eth_speed & 0x4) << 12;
+    uint16_t speed1 = r.eth_speed & 0x3;
+    uint16_t speed2 = (r.eth_speed & 0x4) << 12;
     val = (val & 0b1100111111111100) + speed1 + speed2;
     rtl8221b_write_reg(rtl8221b_addr, 30, 0x7852, val);
   }
@@ -240,81 +239,100 @@ void set_rtl_speed() {
 }
 
 uint32_t lastCheckMs = 0;
-uint32_t lastRTLResetCheckMs = 0;
-uint32_t lastRTLActiveCheckMs = 0;
-uint32_t lastRTLSettingCheckMs = 0;
-bool RTL_RST = true;
+uint32_t lastStateCheckMs = 0;
+uint32_t next_check = 100;
+uint8_t rtl_state = 0;
+enum RTL_STATE_MACHINE{
+  RTL_MODE_RESET = 0,
+  RTL_MODE_SETTINGS = 1,
+  RTL_MODE_LINK = 2,
+  RTL_MODE_ACTIVE = 3,
+  RTL_MODE_DEAD = 4
+};
 bool RTL_LINK = false;
-bool SET_RTL_SETTINGS = false;
 
 // This function resets the PHY until it gets a lock, no idea why I need todo
 // this.
 void handle_rtl_reset() {
-    uint32_t msSinceBoot = to_ms_since_boot(get_absolute_time());
-
-    if (!RTL_RST && msSinceBoot - lastRTLResetCheckMs > 100){
-        gpio_put(PHY_RST_PIN,true);
-//        debug_print("SERDES reset high");
-        RTL_RST=true;
-        lastRTLSettingCheckMs = msSinceBoot;
-        SET_RTL_SETTINGS = true;
-    }
-    if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 50){
-        set_rtl_speed();
-//        debug_print("SERDES settings set");
-        // Set RTL LED Config
-        rtl8221b_write_reg(0,31,0xD032,0b0000000000000000); // LED0 On all speeds
-        rtl8221b_write_reg(0,31,0xD034,0b0000000000000000); // LED1 On 1000mbps
-        rtl8221b_write_reg(0,31,0xD036,0b0000000000000000); // LED2 On 2.5gbps
-        uint16_t val = rtl8221b_read_reg(0,31,0xD040);
-        rtl8221b_write_reg(0,31,0xD040,(val & 0b1111111111100000)); // only LED0 blinks
-        SET_RTL_SETTINGS =false;
-        lastRTLActiveCheckMs = msSinceBoot;
-    }
-
-//    if (RTL_RST && !SET_RTL_SETTINGS && msSinceBoot - lastRTLActiveCheckMs > 150) {
-//      lastRTLActiveCheckMs = msSinceBoot;
-//      uint16_t const val = rtl8221b_read_reg(0, 30, 0x758D);
-//      if ((val & 0b0000000000000100) != 0) {
-////        debug_print("SERDES Active");
-//        gpio_put(RTL_LINK_PIN, true);
-//        RTL_LINK= true;
-//      }else{
-//        RTL_LINK= false;
-////        debug_print("SERDES dead");
-//        gpio_put(RTL_LINK_PIN, false);
-//      }
-//    }
-//
-//    if (msSinceBoot - lastCheckMs > 10000){
-//        lastCheckMs = to_ms_since_boot(get_absolute_time());
-//        if(!RTL_LINK){
-////            debug_print("SERDES reset low");
-//            // sets speed to last speed
-//            gpio_put(RTL_LINK_PIN, false);
-//            gpio_put(PHY_RST_PIN,false);
-//            RTL_RST = false;
-//            lastRTLResetCheckMs = to_ms_since_boot(get_absolute_time());
-//        }
-//   }
-   if (msSinceBoot - lastCheckMs > 5000){
-      lastCheckMs = to_ms_since_boot(get_absolute_time());
-      uint16_t const val = rtl8221b_read_reg(0,30,0x758D);
-      if((val& 0b0000000000000100) != 0){
-          gpio_put(RTL_LINK_PIN, true);
-          //            rtl8221b_write_reg(0,31,0xD032,0b0000000000100000); // LED0 On all speeds
-          //            rtl8221b_write_reg(0,31,0xD034,0b0000000000000    100); // LED1 On 1000mbps
-          //            rtl8221b_write_reg(0,31,0xD036,0b0000000000100111); // LED2 On 2.5gbps
-          //            uint16_t val = rtl8221b_read_reg(0,31,0xD040);
-          //            rtl8221b_write_reg(0,31,0xD040,(val & 0b1111111111100000)+0b0000000000000100); // only LED0 blinks
-       }else{
-          // sets speed to last speed
-          gpio_put(RTL_LINK_PIN, false);
-          gpio_put(PHY_RST_PIN,false);
-          RTL_RST = false;
-          lastRTLResetCheckMs = to_ms_since_boot(get_absolute_time());
+  char str[10]; // NOLINT(*-avoid-c-arrays)
+  uint32_t msSinceBoot = to_ms_since_boot(get_absolute_time());
+  uint16_t val =0;
+  if (msSinceBoot - lastStateCheckMs > next_check) {
+    bool update_check = false;
+    switch (rtl_state) {
+    case 0:
+      console_print("RTL Reset High");
+      sprintf(str, "%lu", msSinceBoot);
+      console_print(str);
+      console_print("\r\n");
+      gpio_put(PHY_RST_PIN, true);
+      rtl_state = RTL_MODE_SETTINGS;
+      lastStateCheckMs = 50;
+      update_check = true;
+      break;
+    case 1:
+      console_print("RTL Settings set");
+      sprintf(str, "%lu", msSinceBoot);
+      console_print(str);
+      console_print("\r\n");
+      set_rtl_speed();
+      // Set RTL LED Config
+      rtl8221b_write_reg(0, 31, 0xD032, 0b0000000000000000); // LED0 On all speeds
+      rtl8221b_write_reg(0, 31, 0xD034, 0b0000000000000000); // LED1 On 1000mbps
+      rtl8221b_write_reg(0, 31, 0xD036, 0b0000000000000000); // LED2 On 2.5gbps
+      val = rtl8221b_read_reg(0, 31, 0xD040);
+      rtl8221b_write_reg(0, 31, 0xD040,
+                         (val & 0b1111111111100000)); // only LED0 blinks
+      rtl_state = RTL_MODE_LINK;
+      update_check = true;
+      break;
+    case 2:
+      val = rtl8221b_read_reg(0, 30, 0x758D);
+      if ((val & 0b0000000000000100) != 0) {
+        console_print("Link Active");
+        sprintf(str, "%lu", msSinceBoot);
+        console_print(str);
+        console_print("\r\n");
+        gpio_put(RTL_LINK_PIN, true);
+        rtl_state = RTL_MODE_ACTIVE;
+        update_check = true;
       }
-   }
+      break;
+    case 3:
+      val = rtl8221b_read_reg(0, 30, 0x758D);
+      if ((val & 0b0000000000000100) == 0) {
+        console_print("Link Inactive");
+        sprintf(str, "%lu", msSinceBoot);
+        console_print(str);
+        console_print("\r\n");
+        gpio_put(RTL_LINK_PIN, false);
+        rtl_state = RTL_MODE_LINK;
+        update_check = true;
+      }
+      break;
+    default:
+      break;
+    }
+    if(update_check){
+      lastStateCheckMs = msSinceBoot;
+      lastCheckMs = msSinceBoot;
+    }
+
+  }
+  if (msSinceBoot - lastCheckMs > 8000) {
+    lastCheckMs = to_ms_since_boot(get_absolute_time());
+    if (rtl_state != RTL_MODE_ACTIVE) {
+      console_print("RTL Reset Low");
+      sprintf(str, "%lu", msSinceBoot);
+      console_print(str);
+      console_print("\r\n");
+      // sets speed to last speed
+      gpio_put(RTL_LINK_PIN, false);
+      gpio_put(PHY_RST_PIN, false);
+      rtl_state = RTL_MODE_RESET;
+      lastStateCheckMs = msSinceBoot;
+    }
+  }
 }
 uint32_t loop_count;
 void loop2() {
@@ -322,18 +340,15 @@ void loop2() {
   tud_task();
   PD_UFP.run(); // Power Delivery on Core 2
   if (tud_cdc_n_connected(1)) {
-    if(con == 0){
-      cdc.cdc_print_to_usb("\r\n>");
-    }
     con = 1;
     cdc.usb_cdc_console_process();
   } else {
     con = 0;
   }
   handle_rtl_reset();
-  if (static_cast<int>(gpio_get_out_level(UART_ID.con_led_pin)) != con) {
-    gpio_put(UART_ID.con_led_pin, con != 0);
-    if (con != 0) {
+  if (gpio_get_out_level(UART_ID.con_led_pin) != con) {
+    gpio_put(UART_ID.con_led_pin, con);
+    if (con) {
       debug_print("CDC Console Connected");
       //            static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
       //            cdc_print_to_usb(clear);
@@ -374,7 +389,7 @@ _Noreturn void core1_entry() {
   cdc.cdc_init();
 
   while (true) {
-    loop2();
+    loop();
   }
 }
 int itf;
@@ -382,7 +397,7 @@ int itf;
 void debug_print([[maybe_unused]] const char *request,
                  [[maybe_unused]] bool new_line) {}
 #else
-#if true // NOLINT(*-avoid-unconditional-preprocessor-if)
+#if true
 void debug_print(const char *input, bool new_line) {
   console_print(input, new_line);
 }
@@ -430,7 +445,7 @@ int main() {
   // 2       the ASCII character for numeral 2, value 0x32.
   // J       the ASCII character for the letter J, value 0x4A.
   static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0};
-  console_print(static_cast<char *>(clear));
+  console_print(clear);
   console_print("Initializing");
   // link LEDs
   gpio_init(RTL_LINK_PIN);
@@ -498,7 +513,7 @@ int main() {
   multicore_launch_core1(core1_entry);
   sleep_ms(50);
   while (true) {
-    loop();
+    loop2();
   }
 }
 #pragma clang diagnostic pop
