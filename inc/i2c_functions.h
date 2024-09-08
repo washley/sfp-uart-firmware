@@ -37,13 +37,13 @@ using hid_i2c_packet = struct TU_ATTR_PACKED {
   uint8_t buffer[HID_SIZE - 5 - 1]; /**< data for request */
 };
 
-using raw_i2c_request = struct TU_ATTR_PACKED {
+using raw_i2c_request = struct TU_ATTR_PACKED raw_i2c_request{
   uint8_t rhport;
   uint8_t stage;
   tusb_control_request_t const *request;
 
 };
-using i2c_request = struct TU_ATTR_PACKED {
+using i2c_request = struct TU_ATTR_PACKED i2c_request{
   hid_i2c_packet *hid_packet;
   raw_i2c_request *raw_request;
 

@@ -240,54 +240,81 @@ void set_rtl_speed() {
 }
 
 uint32_t lastCheckMs = 0;
-uint32_t lastRTLCheckMs = 0;
+uint32_t lastRTLResetCheckMs = 0;
+uint32_t lastRTLActiveCheckMs = 0;
 uint32_t lastRTLSettingCheckMs = 0;
 bool RTL_RST = true;
+bool RTL_LINK = false;
 bool SET_RTL_SETTINGS = false;
 
 // This function resets the PHY until it gets a lock, no idea why I need todo
 // this.
 void handle_rtl_reset() {
-  uint32_t const msSinceBoot = to_ms_since_boot(get_absolute_time());
+    uint32_t msSinceBoot = to_ms_since_boot(get_absolute_time());
 
-  if (!RTL_RST && msSinceBoot - lastRTLCheckMs > 100) {
-    gpio_put(PHY_RST_PIN, true);
-    RTL_RST = true;
-    lastRTLSettingCheckMs = msSinceBoot;
-    SET_RTL_SETTINGS = true;
-  }
-  if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 50) {
-    set_rtl_speed();
-    // Set RTL LED Config
-    rtl8221b_write_reg(0, 31, 0xD032, 0b0000000000000000); // LED0 On all speeds
-    rtl8221b_write_reg(0, 31, 0xD034, 0b0000000000000000); // LED1 On 1000mbps
-    rtl8221b_write_reg(0, 31, 0xD036, 0b0000000000000000); // LED2 On 2.5gbps
-    uint16_t const val = rtl8221b_read_reg(0, 31, 0xD040);
-    rtl8221b_write_reg(0, 31, 0xD040,
-                       (val & 0b1111111111100000)); // only LED0 blinks
-    SET_RTL_SETTINGS = false;
-  }
-
-  if (msSinceBoot - lastCheckMs > 5000) {
-    lastCheckMs = to_ms_since_boot(get_absolute_time());
-    uint16_t const val = rtl8221b_read_reg(0, 30, 0x758D);
-    if ((val & 0b0000000000000100) != 0) {
-      gpio_put(RTL_LINK_PIN, true);
-      //            rtl8221b_write_reg(0,31,0xD032,0b0000000000100000); // LED0
-      //            On all speeds rtl8221b_write_reg(0,31,0xD034,0b0000000000000
-      //            100); // LED1 On 1000mbps
-      //            rtl8221b_write_reg(0,31,0xD036,0b0000000000100111); // LED2
-      //            On 2.5gbps uint16_t val = rtl8221b_read_reg(0,31,0xD040);
-      //            rtl8221b_write_reg(0,31,0xD040,(val &
-      //            0b1111111111100000)+0b0000000000000100); // only LED0 blinks
-    } else {
-      // sets speed to last speed
-      gpio_put(RTL_LINK_PIN, false);
-      gpio_put(PHY_RST_PIN, false);
-      RTL_RST = false;
-      lastRTLCheckMs = to_ms_since_boot(get_absolute_time());
+    if (!RTL_RST && msSinceBoot - lastRTLResetCheckMs > 100){
+        gpio_put(PHY_RST_PIN,true);
+//        debug_print("SERDES reset high");
+        RTL_RST=true;
+        lastRTLSettingCheckMs = msSinceBoot;
+        SET_RTL_SETTINGS = true;
     }
-  }
+    if (SET_RTL_SETTINGS && msSinceBoot - lastRTLSettingCheckMs > 50){
+        set_rtl_speed();
+//        debug_print("SERDES settings set");
+        // Set RTL LED Config
+        rtl8221b_write_reg(0,31,0xD032,0b0000000000000000); // LED0 On all speeds
+        rtl8221b_write_reg(0,31,0xD034,0b0000000000000000); // LED1 On 1000mbps
+        rtl8221b_write_reg(0,31,0xD036,0b0000000000000000); // LED2 On 2.5gbps
+        uint16_t val = rtl8221b_read_reg(0,31,0xD040);
+        rtl8221b_write_reg(0,31,0xD040,(val & 0b1111111111100000)); // only LED0 blinks
+        SET_RTL_SETTINGS =false;
+        lastRTLActiveCheckMs = msSinceBoot;
+    }
+
+//    if (RTL_RST && !SET_RTL_SETTINGS && msSinceBoot - lastRTLActiveCheckMs > 150) {
+//      lastRTLActiveCheckMs = msSinceBoot;
+//      uint16_t const val = rtl8221b_read_reg(0, 30, 0x758D);
+//      if ((val & 0b0000000000000100) != 0) {
+////        debug_print("SERDES Active");
+//        gpio_put(RTL_LINK_PIN, true);
+//        RTL_LINK= true;
+//      }else{
+//        RTL_LINK= false;
+////        debug_print("SERDES dead");
+//        gpio_put(RTL_LINK_PIN, false);
+//      }
+//    }
+//
+//    if (msSinceBoot - lastCheckMs > 10000){
+//        lastCheckMs = to_ms_since_boot(get_absolute_time());
+//        if(!RTL_LINK){
+////            debug_print("SERDES reset low");
+//            // sets speed to last speed
+//            gpio_put(RTL_LINK_PIN, false);
+//            gpio_put(PHY_RST_PIN,false);
+//            RTL_RST = false;
+//            lastRTLResetCheckMs = to_ms_since_boot(get_absolute_time());
+//        }
+//   }
+   if (msSinceBoot - lastCheckMs > 5000){
+      lastCheckMs = to_ms_since_boot(get_absolute_time());
+      uint16_t const val = rtl8221b_read_reg(0,30,0x758D);
+      if((val& 0b0000000000000100) != 0){
+          gpio_put(RTL_LINK_PIN, true);
+          //            rtl8221b_write_reg(0,31,0xD032,0b0000000000100000); // LED0 On all speeds
+          //            rtl8221b_write_reg(0,31,0xD034,0b0000000000000    100); // LED1 On 1000mbps
+          //            rtl8221b_write_reg(0,31,0xD036,0b0000000000100111); // LED2 On 2.5gbps
+          //            uint16_t val = rtl8221b_read_reg(0,31,0xD040);
+          //            rtl8221b_write_reg(0,31,0xD040,(val & 0b1111111111100000)+0b0000000000000100); // only LED0 blinks
+       }else{
+          // sets speed to last speed
+          gpio_put(RTL_LINK_PIN, false);
+          gpio_put(PHY_RST_PIN,false);
+          RTL_RST = false;
+          lastRTLResetCheckMs = to_ms_since_boot(get_absolute_time());
+      }
+   }
 }
 uint32_t loop_count;
 void loop2() {
@@ -295,6 +322,9 @@ void loop2() {
   tud_task();
   PD_UFP.run(); // Power Delivery on Core 2
   if (tud_cdc_n_connected(1)) {
+    if(con == 0){
+      cdc.cdc_print_to_usb("\r\n>");
+    }
     con = 1;
     cdc.usb_cdc_console_process();
   } else {
@@ -344,7 +374,7 @@ _Noreturn void core1_entry() {
   cdc.cdc_init();
 
   while (true) {
-    loop();
+    loop2();
   }
 }
 int itf;
@@ -468,7 +498,7 @@ int main() {
   multicore_launch_core1(core1_entry);
   sleep_ms(50);
   while (true) {
-    loop2();
+    loop();
   }
 }
 #pragma clang diagnostic pop

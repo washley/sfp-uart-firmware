@@ -55,11 +55,11 @@ extern "C" {
 #define STD_BUF 128
 #define BYTE_ALIGN 16
 
-using cdc_response_t = struct cdc_response_t{
+typedef struct {
   uint8_t *uart_buffer;
   uint32_t *uart_pos;
   mutex_t uart_mtx;
-};
+} cdc_response_t;
 
 #endif
 #pragma clang diagnostic pop

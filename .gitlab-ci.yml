@@ -42,8 +42,8 @@ build:
     - cd build && find * -prune -name \* -exec cp {} ../ \;
   artifacts:
     paths:
-      - sfp_uart.uf2
-      - sfp_uart.elf
-      - sfp_uart.elf.map
-      - sfp_uart.hex
-      - sfp_uart.bin
+      - sfp_uart*.uf2
+      - sfp_uart*.elf
+      - sfp_uart*.elf.map
+      - sfp_uart*.hex
+      - sfp_uart*.bin
