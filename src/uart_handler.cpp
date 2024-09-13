@@ -72,13 +72,16 @@ void PIO_Uart::print_pin_state() {
     console_print(out, false);
   }
   console_print("");
-  console_print("   ", false);
+  //console_print("   ", false);
   for (int i = 0; i < pin_array_size; i++) {
     sprintf(static_cast<char *>(out), "%b ", static_cast<int>(gpio_get(default_pin_states[i].pin)));
-    for (int x = 0; x < strlen(static_cast<char *>(gpio_translation[i].name)) + 3; x++) {
+    for (int x = 0; x < (int)((strlen(static_cast<char *>(gpio_translation[i].name)) + 2.5)/2); x++) {
       console_print(" ", false);
     }
     console_print(static_cast<char *>(out), false);
+    for (int x = 0; x < (int)((strlen(static_cast<char *>(gpio_translation[i].name)) + 3.5)/2); x++) {
+      console_print(" ", false);
+    }
   }
   console_print("");
 }

@@ -56,7 +56,7 @@ class PIO_Uart {
   struct gpio_default_state default_pin_states[10] = {
       // pin,pull enable,pull dir
       {4, 0, 0},  // TX_DISABLE( SFP 3)
-      {7, 0, 1},  // TX_Fault ( SFP 2)
+        {7, 0, 1},  // TX_Fault ( SFP 2)
       {6, 1, 1},  // RX_LOS ( SFP 8)
       {16, 1, 1}, // SDA ( SFP 4)
       {17, 1, 1}, // SCL ( SFP 5)

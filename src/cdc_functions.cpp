@@ -796,6 +796,144 @@ void cdc_handler::cmd_rtl_led_status() {
   cdc_print_to_usb_len(static_cast<char *>(output_string), 128);
 }
 
+
+void cdc_handler::debug_print_mdio() {
+    static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0};
+    console_print(clear);
+    uint rtl8221b_addr = 0;
+    char stor[15];
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
+    debug_print("Link(0x697A.15):", false);
+    if (val & 0x8000) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+    uint8_t const mode = val & 0b0000000000011111;
+    debug_print("SDS option mode(0x697A.5:0):", false);
+    switch (mode) {
+        case 0:
+            debug_print(" 2500Base-X+SGMII");
+            break;
+        case 1:
+            debug_print(" HiSGMII+SGMII");
+            break;
+        case 2:
+            debug_print(" 2500Base-X");
+            break;
+        case 3:
+            debug_print(" HiSGMII");
+            break;
+        default:
+            debug_print(" Unknown ", false);
+            hex_to_str_16(mode, stor);
+            debug_print(stor);
+            break;
+    }
+
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x6A04) & 0b0000011100000000;
+    debug_print("MDIO select(0x6A04.10:8):", false);
+    switch (val >> 8) {
+        case 0b100:
+            debug_print(" SGMII");
+            break;
+        case 0b101:
+            debug_print(" HiSGMII/2500BASE-X");
+            break;
+        default:
+            debug_print(" Unknown ", false);
+            hex_to_str_16(val >> 8, stor);
+            debug_print(stor);
+            break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x758C) & 0b0000000000000001;
+    debug_print("SERDES Signal Detect(0x758C.0):", false);
+    if (val) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x758D);
+    debug_print("SERDES Link(0x758D.3):", false);
+    if (val & 0b0000000000000010) {
+        debug_print(" Up");
+    } else {
+        debug_print(" Down");
+    }
+    debug_print("SERDES All Channel OK (0x758D.2):", false);
+    if (val & 0b0000000000000100) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+    debug_print("SERDES Link Change (0x758D.1):", false);
+    if (val & 0b0000000000001000) {
+        debug_print(" Up");
+    } else {
+        debug_print(" Down");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x7580) & 0b1000000000011111;
+    debug_print("SERDES Mode:", false);
+    switch (val & 0b0000000000011111) {
+        case 0b00010:
+            debug_print(" SGMII");
+            break;
+        case 0b10010:
+            debug_print(" HiSGMII");
+            break;
+        case 0b10110:
+            debug_print(" 2500BASE-X");
+            break;
+        case 0b11111:
+            debug_print(" Off");
+            break;
+            break;
+        default:
+            debug_print(" Unknown ", false);
+            hex_to_str_16(val & 0b0000000000011111, stor);
+            debug_print(stor);
+            break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA434) & 0b0000011000110100;
+    debug_print("Eth Link:", false);
+    if ((val & 0b0000000000000100) >> 2 == 1) {
+        debug_print(" Up");
+    } else {
+        debug_print(" Down");
+    }
+    debug_print("Eth Mode:", false);
+    switch ((val & 0b0000011000000000) >> 9) {
+        case 0b00:
+            switch ((val & 0b0000000000110000) >> 4) {
+                case 0b00:
+                    debug_print(" 10M");
+                    break;
+                case 0b01:
+                    debug_print(" 100M");
+                    break;
+                case 0b10:
+                    debug_print(" 1G");
+                    break;
+                default:
+                    debug_print(" Unknown ", false);
+                    hex_to_str_16((val & 0b0000011000000000) >> 9, stor);
+                    debug_print(stor);
+                    break;
+            }
+            break;
+        case 0b01:
+            debug_print(" 2.5G");
+            break;
+        default:
+            debug_print(" Unknown ", false);
+            hex_to_str_16((val & 0b0000011000000000) >> 9, stor);
+            debug_print(stor);
+            break;
+    }
+    debug_print("Pin Status:");
+    uart.print_pin_state();
+}
+
 void cdc_handler::cmd_eeprom_save() {
   eeprom_ptr->save(0, data[0]);
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
@@ -840,20 +978,20 @@ void cdc_handler::cdc_print_to_usb(const char *input_buf) {
 }
 
 void cdc_handler::cdc_print_to_usb_len(const char *input_buf, uint32_t size) {
-  // if we will overrun the buffer then reset the pointer location
-  mutex_enter_blocking(&this->CONSOLE_DATA.uart_mtx);
-  uint16_t i = 0; // NOLINT(*-identifier-length)
-  const auto *ptr = input_buf;
-  while (i < size) {
-    uart_buf_put(*ptr);
-    i++;
-    ptr++; // NOLINT(*-pro-bounds-pointer-arithmetic)
-    if (*ptr == 0) {
-      break;
+    // if we will overrun the buffer then reset the pointer location
+    mutex_enter_blocking(&this->CONSOLE_DATA.uart_mtx);
+    uint16_t i = 0; // NOLINT(*-identifier-length)
+    const auto *ptr = input_buf;
+    while (i < size) {
+        uart_buf_put(*ptr);
+        i++;
+        ptr++; // NOLINT(*-pro-bounds-pointer-arithmetic)
+        if (*ptr == 0) {
+            break;
+        }
     }
-  }
-  mutex_exit(&this->CONSOLE_DATA.uart_mtx);
-  uart_puts(uart0, input_buf); // NOLINT(*-pro-type-cstyle-cast)
+    mutex_exit(&this->CONSOLE_DATA.uart_mtx);
+    uart_puts(uart0, input_buf); // NOLINT(*-pro-type-cstyle-cast)
 }
 
 /*

@@ -125,6 +125,8 @@ private:
                            &cdc_handler::cmd_cycle_sfp),
       cdc_function_package("update_fw", "reboots device into msc flash mode",
                            &cdc_handler::cmd_update_fw),
+      cdc_function_package("pin_info", "reboots device into msc flash mode",
+                           &cdc_handler::debug_print_mdio),
       //        cdc_function_package(
       //        "save_eeprom","",&cdc_handler::cmd_eeprom_save),
       //        cdc_function_package(
@@ -174,6 +176,7 @@ private:
   void cmd_eeprom_save();
   void cmd_eeprom_read();
   void cdc_carriage();
+  void debug_print_mdio();
 
 public:
   cdc_handler() = default;
