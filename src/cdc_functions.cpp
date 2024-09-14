@@ -63,8 +63,11 @@ void cdc_handler::usb_console_read_bytes() {
   }
   if (mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
     for (auto &ptr : this->CONSOLE_DATA.usb_buffer) {
+      if(ptr ==0){
+        break;
+      }
       // if we get backspace or backspace that looks like delete
-      if (ptr == 127) {
+      if (ptr == 127 || ptr== 31) {
         ptr = 8; // sometimes backspace looks like delete.
       } else if ((ptr == 8) || (ptr == 13) // \r
                  || (ptr >= 32 &&
