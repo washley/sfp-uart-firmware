@@ -88,7 +88,7 @@ void cdc_handler::usb_console_read_bytes() {
           uart_buf_put(ptr); // add to uart buffer
 
           // if it is a space then we are separating commands or key from value
-          if (isspace(ptr) || ptr == '\r') {
+          if ((isspace(ptr) != 0) || ptr == '\r') {
             this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_pos] = 0;
             if (this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
                     .key_start_pos > 0) {
@@ -104,14 +104,14 @@ void cdc_handler::usb_console_read_bytes() {
             }
             // if its a new line then when set the end and don't care about any
             // other characters for now.
-            if (ptr == '\r') {
-              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
-                  .is_end = true;
-              break;
-            } else {
+            if (ptr != '\r') {
               if (this->CONSOLE_DATA.cmd_list_pos < 128) {
                 this->CONSOLE_DATA.cmd_list_pos++;
               }
+            } else {
+              this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos]
+                  .is_end = true;
+              break;
             }
           } else {
             // if its not a space and we have not stored a value yet. Store a
@@ -158,7 +158,7 @@ void cdc_handler::usb_console_write_bytes() {
 
   if (!uart_buf_empty() &&
       mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
-    uint32_t count = 0;
+    uint32_t count;
     // set the end to our head
     uint16_t end = this->CONSOLE_DATA.uart_head_pos;
 
@@ -198,11 +198,15 @@ void cdc_handler::usb_console_write_bytes() {
     }
   }
 }
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-simplify-subscript-expr"
 void cdc_handler::process_arguments() {
   //  bool read_as_hex = false;
-  array<uint8_t, 50> arg_buffer;
+  array<uint8_t, 50> arg_buffer = {};
+  uint8_t base = 10;
   uint8_t arg_pos = 1;
   while (arg_pos < 128) {
+    base = 10;
     arg_buffer.fill(0);
     memcpy(
         arg_buffer.data(),
@@ -221,13 +225,23 @@ void cdc_handler::process_arguments() {
     //      arg_pos++;
     //      continue;
     //    }
+
+    // has something not a number in here, assume hex
+    for (auto ptr : arg_buffer) {
+      if ((ptr > 57 || ptr < 48) && ptr != 0) {
+        base = 16;
+        break;
+      }
+    }
+
     // if there is an x assume hex value and skip first 2 characters
     if (arg_buffer[1] == 'x') {
       this->data[this->data_pos] = static_cast<uint16_t>(strtol(
           reinterpret_cast<const char *>(&arg_buffer.data()[2]), nullptr, 16));
     } else {
-      this->data[this->data_pos] = static_cast<uint16_t>(strtol(
-          reinterpret_cast<const char *>(&arg_buffer.data()[0]), nullptr, 10));
+      this->data[this->data_pos] = static_cast<uint16_t>(
+          strtol(reinterpret_cast<const char *>(&arg_buffer.data()[0]), nullptr,
+                 base));
     }
 
     data_pos++;
@@ -238,6 +252,7 @@ void cdc_handler::process_arguments() {
     arg_pos++;
   }
 }
+#pragma clang diagnostic pop
 
 void cdc_handler::usb_cdc_console_process() {
   // if you set your baud to the magic baud reboot into bootloader mode, one of
@@ -251,6 +266,8 @@ void cdc_handler::usb_cdc_console_process() {
   usb_console_read_bytes();
   // if we got a command, proccess it
   if (this->CONSOLE_DATA.cmd_list[this->CONSOLE_DATA.cmd_list_pos].is_end) {
+    this->data.fill(0);
+    this->data_pos = 0;
     process_arguments();
     run_command();
     cdc_carriage();
@@ -296,6 +313,9 @@ void cdc_handler::run_command() {
             reinterpret_cast<const char *>(
                 &this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_list[0]
                                                    .value_start_pos]))) {
+      if (!this->has_rtl && !cmds.at(i).get_show_on_sfp2()) {
+        continue;
+      }
       cdc_function cdc_command = cmds.at(i).get_func();
       (*this.*cdc_command)();
       reset_cmd_list();
@@ -314,6 +334,9 @@ void cdc_handler::cmd_help() {
               reinterpret_cast<const char *>(
                   &this->CONSOLE_DATA.cmd_buffer[this->CONSOLE_DATA.cmd_list[1]
                                                      .value_start_pos]))) {
+        if (!this->has_rtl && !cmds.at(i).get_show_on_sfp2()) {
+          continue;
+        }
         cdc_print_to_usb("\r\n");
         cdc_print_to_usb(cmds.at(i).get_help().c_str());
         return;
@@ -321,6 +344,9 @@ void cdc_handler::cmd_help() {
     }
   }
   for (int i = 0; i < cmds.size(); ++i) {
+    if (!this->has_rtl && !cmds.at(i).get_show_on_sfp2()) {
+      continue;
+    }
     cdc_print_to_usb(cmds.at(i).get_cmd().c_str());
     cdc_print_to_usb("\r\n ");
     cdc_print_to_usb(cmds.at(i).get_help().c_str());
@@ -386,7 +412,7 @@ void cdc_handler::i2c_helper(bool write) {
   i2CPacket.address = data[0];
   uint8_t chip_address = data[0];   // NOLINT(*-init-variables)
   uint8_t eeprom_address = data[1]; // NOLINT(*-init-variables)
-  uint32_t total_length = 0;
+  uint32_t total_length;
   char output_string[128]; // NOLINT(*-avoid-c-arrays)
   memset(static_cast<char *>(output_string), 0, 128);
   if (write) {
@@ -430,9 +456,9 @@ void cdc_handler::i2c_helper(bool write) {
       char hex[4]; // NOLINT(*-avoid-c-arrays)
       for (int i = 0; i < buffer_size;
            i++) { // NOLINT(*-id-dependent-backward-branch)
-        hex_to_str(request.hid_packet->buffer[i], // NOLINT(*-pro-bounds-constant-array-index)
-                   static_cast<char *>(
-                       hex));
+        hex_to_str(request.hid_packet
+                       ->buffer[i], // NOLINT(*-pro-bounds-constant-array-index)
+                   static_cast<char *>(hex));
         append_string_len(static_cast<char *>(output_string), " ", 1);
         append_string_len(static_cast<char *>(output_string),
                           static_cast<char *>(hex), 4);
@@ -527,7 +553,7 @@ void cdc_handler::cmd_set_serdes_mode() {
   }
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting serdes mode to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
@@ -546,16 +572,16 @@ void cdc_handler::cmd_set_serdes_mode() {
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 void cdc_handler::cmd_clear_serdes_mode() {
   cdc_print_to_usb(" clearing serdes mode \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   speedReg.serdes_active = 0;
   speedReg.serdes_mode = 0;
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 void cdc_handler::cmd_set_eth_speed() {
@@ -565,7 +591,7 @@ void cdc_handler::cmd_set_eth_speed() {
   }
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting eth speed to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
@@ -594,16 +620,16 @@ void cdc_handler::cmd_set_eth_speed() {
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 void cdc_handler::cmd_clear_eth_speed() {
   cdc_print_to_usb(" clearing eth speed \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_ptr->read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
   auto speedReg = speed_reg(eeprom_reg);
   speedReg.eth_active = 0;
   speedReg.eth_speed = 0;
-  eeprom_ptr->save(0, static_cast<char>(speedReg));
+  eeprom_c::save(0, static_cast<char>(speedReg));
   set_rtl_speed();
 }
 
@@ -780,6 +806,148 @@ void cdc_handler::cmd_rtl_led_status() {
   cdc_print_to_usb_len(static_cast<char *>(output_string), 128);
 }
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-function-cognitive-complexity"
+void cdc_handler::debug_print_mdio(){
+  static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0}; // NOLINT(*-avoid-c-arrays)
+  console_print(static_cast<char *>(clear));
+  if (this->has_rtl) {
+    uint const rtl8221b_addr = 0;
+    char stor[15]; // NOLINT(*-avoid-c-arrays)
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
+    debug_print("Link(0x697A.15):", false);
+    if ((val & 0x8000) != 0) {
+      debug_print(" Yes");
+    } else {
+      debug_print(" No");
+    }
+    uint8_t const mode = val & 0b0000000000011111;
+    debug_print("SDS option mode(0x697A.5:0):", false);
+    switch (mode) {
+    case 0:
+      debug_print(" 2500Base-X+SGMII");
+      break;
+    case 1:
+      debug_print(" HiSGMII+SGMII");
+      break;
+    case 2:
+      debug_print(" 2500Base-X");
+      break;
+    case 3:
+      debug_print(" HiSGMII");
+      break;
+    default:
+      debug_print(" Unknown ", false);
+      hex_to_str_16(mode, static_cast<char *>(stor));
+      debug_print(static_cast<char *>(stor));
+      break;
+    }
+
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x6A04) & 0b0000011100000000;
+    debug_print("MDIO select(0x6A04.10:8):", false);
+    switch (val >> 8) {
+    case 0b100:
+      debug_print(" SGMII");
+      break;
+    case 0b101:
+      debug_print(" HiSGMII/2500BASE-X");
+      break;
+    default:
+      debug_print(" Unknown ", false);
+      hex_to_str_16(val >> 8, static_cast<char *>(stor));
+      debug_print(static_cast<char *>(stor));
+      break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x758C) & 0b0000000000000001;
+    debug_print("SERDES Signal Detect(0x758C.0):", false);
+    if (val != 0) {
+      debug_print(" Yes");
+    } else {
+      debug_print(" No");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x758D);
+    debug_print("SERDES Link(0x758D.3):", false);
+    if ((val & 0b0000000000000010) != 0) {
+      debug_print(" Up");
+    } else {
+      debug_print(" Down");
+    }
+    debug_print("SERDES All Channel OK (0x758D.2):", false);
+    if ((val & 0b0000000000000100) != 0) {
+      debug_print(" Yes");
+    } else {
+      debug_print(" No");
+    }
+    debug_print("SERDES Link Change (0x758D.1):", false);
+    if ((val & 0b0000000000001000) != 0) {
+      debug_print(" Up");
+    } else {
+      debug_print(" Down");
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x7580) & 0b1000000000011111;
+    debug_print("SERDES Mode:", false);
+    switch (val & 0b0000000000011111) {
+    case 0b00010:
+      debug_print(" SGMII");
+      break;
+    case 0b10010:
+      debug_print(" HiSGMII");
+      break;
+    case 0b10110:
+      debug_print(" 2500BASE-X");
+      break;
+    case 0b11111:
+      debug_print(" Off");
+      break;
+      break;
+    default:
+      debug_print(" Unknown ", false);
+      hex_to_str_16(val & 0b0000000000011111, static_cast<char *>(stor));
+      debug_print(static_cast<char *>(stor));
+      break;
+    }
+    val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA434) & 0b0000011000110100;
+    debug_print("Eth Link:", false);
+    if ((val & 0b0000000000000100) >> 2 == 1) {
+      debug_print(" Up");
+    } else {
+      debug_print(" Down");
+    }
+    debug_print("Eth Mode:", false);
+    switch ((val & 0b0000011000000000) >> 9) {
+    case 0b00:
+      switch ((val & 0b0000000000110000) >> 4) {
+      case 0b00:
+        debug_print(" 10M");
+        break;
+      case 0b01:
+        debug_print(" 100M");
+        break;
+      case 0b10:
+        debug_print(" 1G");
+        break;
+      default:
+        debug_print(" Unknown ", false);
+        hex_to_str_16((val & 0b0000011000000000) >> 9, static_cast<char *>(stor));
+        debug_print(static_cast<char *>(stor));
+        break;
+      }
+      break;
+    case 0b01:
+      debug_print(" 2.5G");
+      break;
+    default:
+      debug_print(" Unknown ", false);
+      hex_to_str_16((val & 0b0000011000000000) >> 9, static_cast<char *>(stor));
+      debug_print(static_cast<char *>(stor));
+      break;
+    }
+  }
+  debug_print("Pin Status:");
+  uart.print_pin_state();
+}
+#pragma clang diagnostic pop
+
 void cdc_handler::cmd_eeprom_save() {
   eeprom_ptr->save(0, data[0]);
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
@@ -791,7 +959,7 @@ void cdc_handler::cmd_eeprom_save() {
 }
 void cdc_handler::cmd_eeprom_read() {
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
-  uint8_t const reg = eeprom_ptr->read(0);
+  uint8_t const reg = eeprom_c::read(0);
   hex_to_str(reg, static_cast<char *>(output_string));
   append_string_len(static_cast<char *>(output_string), "\r\n", 10);
   cdc_print_to_usb_len(static_cast<char *>(output_string), 10);
@@ -808,8 +976,9 @@ void cdc_handler::cmd_version() {
 
   const char version[] = MAJOR_VERSION // NOLINT(*-avoid-c-arrays)
       "." MINOR_VERSION "." BUILD_VERSION;
-  cdc_print_to_usb_len(version, sizeof(version)); // NOLINT(*-pro-bounds-array-to-pointer-decay,
-                                                  // *-no-array-decay)
+  cdc_print_to_usb_len(
+      version, sizeof(version)); // NOLINT(*-pro-bounds-array-to-pointer-decay,
+                                 // *-no-array-decay)
 }
 
 void cdc_handler::cdc_carriage() {

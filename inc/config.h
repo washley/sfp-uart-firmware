@@ -1,6 +1,7 @@
+#pragma clang diagnostic push
 
 #if !defined(_CONFIG_H_)
-#define _CONFIG_H_
+#define _CONFIG_H_ // NOLINT(*-dcl37-c)
 
 #ifdef __cplusplus
 // when included in C++ file, let compiler know these are C functions
@@ -61,3 +62,4 @@ typedef struct {
 } cdc_response_t;
 
 #endif
+#pragma clang diagnostic pop

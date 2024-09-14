@@ -25,6 +25,6 @@
 #define CFG_TUD_HID_EP_BUFSIZE 64
 
 #include "pico-sdk/lib/tinyusb/src/tusb_option.h"
-void usbd_serial_init(void);
+void usbd_serial_init();
 
 #endif /* _TUSB_CONFIG_H_ */

@@ -49,18 +49,20 @@ class cdc_handler;
 using cdc_function = void (cdc_handler:: *)();
 
 using cdc_function_package = struct cdc_function_package {
-  cdc_function_package(std::string c, std::string h, // NOLINT(*-easily-swappable-parameters, *-identifier-length)
-                       cdc_function f)
-      : cmd(c), help(h), func(f) {
-  }
+  cdc_function_package(std::string c, std::string h, // NOLINT(*-easily-swappable-parameters,
+                                                     // *-identifier-length)
+                       cdc_function f, bool s) // NOLINT(*-identifier-length)
+      : cmd(c), help(h), func(f), show_on_sfp2(s) {}
   [[nodiscard]] std::string get_cmd() const { return this->cmd; };
   [[nodiscard]] std::string get_help() const { return this->help; };
   [[nodiscard]] cdc_function get_func() const { return this->func; };
+  [[nodiscard]] bool get_show_on_sfp2() const { return this->show_on_sfp2; };
 
 private:
   std::string cmd{};
   std::string help{};
   cdc_function func{};
+  bool show_on_sfp2 = true;
 } __attribute__((aligned(BYTE_ALIGN)));
 
 class cdc_handler {
@@ -68,73 +70,78 @@ private:
   console_data_t CONSOLE_DATA{};
   array<uint16_t, 4> data;
   uint8_t data_pos = 0;
-  const std::vector<cdc_function_package> cmds = { // NOLINT(*-avoid-const-or-ref-data-members)
+  const std::vector<cdc_function_package> cmds = {
+      // NOLINT(*-avoid-const-or-ref-data-members)
       cdc_function_package(
           "i2cget",
           "[CHIP-ADDRESS] [DATA-ADDRESS] [LEN] gets 1 or more bytes from a i2c "
           "address",
-          &cdc_handler::cmd_i2c_get),
+          &cdc_handler::cmd_i2c_get, true),
       cdc_function_package("i2cset",
                            "[CHIP-ADDRESS] [DATA-ADDRESS] [DATA] ... sets 1 or "
                            "more bytes to a i2c ",
-                           &cdc_handler::cmd_i2c_set),
+                           &cdc_handler::cmd_i2c_set, true),
       cdc_function_package(
           "mdio_write", "[MMD] [REGISTER] [VALUE] sets the register to value",
-          &cdc_handler::cmd_mdio_write),
+          &cdc_handler::cmd_mdio_write, false),
       cdc_function_package("mdio_read", "[MMD] [REGISTER] reads the register ",
-                           &cdc_handler::cmd_mdio_read),
+                           &cdc_handler::cmd_mdio_read, false),
       cdc_function_package("set_rx_pin",
                            "[PIN] Sets the rx pin for uart\r\n    Valid values "
                            "are 0-9 with 2-9 being pins on the SFP socket",
-                           &cdc_handler::cmd_set_rx_pin),
+                           &cdc_handler::cmd_set_rx_pin, true),
       cdc_function_package("set_tx_pin",
                            "[PIN] Sets the tx pin for uart\r\n    Valid values "
                            "are 0-9 with 2-9 being pins on the SFP socket",
-                           &cdc_handler::cmd_set_tx_pin),
+                           &cdc_handler::cmd_set_tx_pin, true),
       cdc_function_package("rtl_reset", "Resets media converter IC",
-                           &cdc_handler::cmd_rtl_reset),
+                           &cdc_handler::cmd_rtl_reset, false),
       cdc_function_package(
           "rtl_set_serdes_mode",
           "Set the mode of the media converter.\r\n    1 for manual \r\n    2 "
           "for auto\r\n    any other entry resets",
-          &cdc_handler::cmd_set_serdes_mode),
+          &cdc_handler::cmd_set_serdes_mode, false),
       cdc_function_package(
           "rtl_clear_serdes_mode",
           "Reset the mode of the media converter to default values(auto)",
-          &cdc_handler::cmd_clear_serdes_mode),
+          &cdc_handler::cmd_clear_serdes_mode, false),
       cdc_function_package("rtl_set_eth_speed",
                            "Set the speed of the ethernet port.\r\n    1 for "
                            "10M \r\n    2 for \r\n    100M\r\n    3 for "
                            "1G\r\n    4 for 2.5g\r\n    any other entry resets",
-                           &cdc_handler::cmd_set_eth_speed),
+                           &cdc_handler::cmd_set_eth_speed, false),
       cdc_function_package(
           "rtl_clear_eth_speed",
           "Reset speed of ethernet to default values(auto negotiate)",
-          &cdc_handler::cmd_clear_eth_speed),
+          &cdc_handler::cmd_clear_eth_speed, false),
       cdc_function_package(
           "rtl_get_info",
           "Get the current speed and link status of the media converter",
-          &cdc_handler::cmd_get_rtl_info),
+          &cdc_handler::cmd_get_rtl_info, false),
       cdc_function_package("rtl_get_leds", "Get the current led status",
-                           &cdc_handler::cmd_rtl_led_status),
+                           &cdc_handler::cmd_rtl_led_status, false),
       cdc_function_package("enable_sfp", "Enables power to the SFP Module",
-                           &cdc_handler::cmd_enable_sfp),
+                           &cdc_handler::cmd_enable_sfp, true),
       cdc_function_package("disable_sfp", "Disables power to the SFP Module",
-                           &cdc_handler::cmd_disable_sfp),
+                           &cdc_handler::cmd_disable_sfp, true),
       cdc_function_package("cycle_sfp", "Power cycles the SFP Module",
-                           &cdc_handler::cmd_cycle_sfp),
+                           &cdc_handler::cmd_cycle_sfp, true),
       cdc_function_package("update_fw", "reboots device into msc flash mode",
-                           &cdc_handler::cmd_update_fw),
+                           &cdc_handler::cmd_update_fw, true),
+      cdc_function_package("pin_info", "reboots device into msc flash mode",
+                           &cdc_handler::debug_print_mdio, true),
       //        cdc_function_package(
       //        "save_eeprom","",&cdc_handler::cmd_eeprom_save),
       //        cdc_function_package(
       //        "read_eeprom","",&cdc_handler::cmd_eeprom_read),
       cdc_function_package("version", "get SFP-BUDDY version",
-                           &cdc_handler::cmd_version),
+                           &cdc_handler::cmd_version, true),
       cdc_function_package("help", "prints help for commands",
-                           &cdc_handler::cmd_help),
+                           &cdc_handler::cmd_help, true),
   };
   uint8_t uart_buf_get();
+  bool has_rtl = false;
+
   void uart_buf_put(uint8_t val);
   bool uart_buf_empty();
 
@@ -174,9 +181,11 @@ private:
   void cmd_eeprom_save();
   void cmd_eeprom_read();
   void cdc_carriage();
+  void debug_print_mdio();
 
 public:
   cdc_handler() = default;
+  void set_has_rtl(bool rtl) { this->has_rtl = rtl; }
   void cdc_init();
   void cdc_print_to_usb(const char *input_buf);
   void cdc_print_to_usb_len(const char *input_buf, uint32_t size);

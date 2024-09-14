@@ -5,5 +5,6 @@ Checks: '*,-llvmlibc-*,-avoid-magic-numbers-*,-modernize-use-trailing-return-typ
 -misc-use-internal-linkage,-*-id-dependent-backward-branch,-google-global-names-in-headers,
 -cppcoreguidelines-avoid-non-const-global-variables,-fuchsia-statically-constructed-objects,
 -llvm-include-order,-fuchsia-statically-constructed-objects,-cppcoreguidelines-pro-type-cstyle-cast,
--cppcoreguidelines-pro-bounds-constant-array-index'
+-cppcoreguidelines-pro-bounds-constant-array-index,-bugprone-reserved-identifier,-hicpp-signed-bitwise,-cppcoreguidelines-pro-type-union-access,
+-cert-dcl37-c,-fuchsia-default-arguments-declarations'
 WarningsAsErrors: '*'

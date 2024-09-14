@@ -1,4 +1,6 @@
 #pragma clang diagnostic push
+#pragma ide diagnostic ignored "bugprone-easily-swappable-parameters"
+#pragma ide diagnostic ignored "readability-suspicious-call-argument"
 #pragma ide diagnostic ignored "llvm-include-order"
 //
 // Created by john on 8/24/23.
@@ -10,7 +12,7 @@ uint rtl8221b_mdio_clock(bool read, uint bit) {
   sleep_us(1);
   gpio_put(MDC_PIN, false);
   if (!read) {
-    if (bit) {
+    if (bit != 0) {
       gpio_set_dir(MDIO_PIN, GPIO_IN);
     } else {
       gpio_set_dir(MDIO_PIN, GPIO_OUT);
@@ -19,13 +21,16 @@ uint rtl8221b_mdio_clock(bool read, uint bit) {
   }
   sleep_us(1);
   gpio_put(MDC_PIN, true);
-  asm("nop");
+  asm("nop"); // NOLINT(*-no-assembler)
   if (read) {
-    bit = gpio_get(MDIO_PIN);
+    bit = static_cast<uint>(gpio_get(MDIO_PIN));
   }
   return bit;
 }
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "bugprone-easily-swappable-parameters"
+#pragma ide diagnostic ignored "readability-identifier-length"
 uint16_t rtl8221b_read_mdio(uint addr, uint st, uint op, uint reg) {
 
   // PRE_32
@@ -35,28 +40,28 @@ uint16_t rtl8221b_read_mdio(uint addr, uint st, uint op, uint reg) {
 
   // ST
   for (int i = 0; i < 2; i++) {
-    uint bit = (st >> (1 - i)) & 0x01;
+    uint const bit = (st >> (1 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
 
   // OP
   for (int i = 0; i < 2; i++) {
-    uint bit = (op >> (1 - i)) & 0x01;
+    auto bit = (op >> (1 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
 
   // PA5
   for (int i = 0; i < 5; i++) {
-    uint bit = (addr >> (4 - i)) & 0x01;
+    uint const bit = (addr >> (4 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
 
   // RA5
   for (int i = 0; i < 5; i++) {
-    uint bit = (reg >> (4 - i)) & 0x01;
+    uint const bit = (reg >> (4 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
@@ -79,7 +84,10 @@ uint16_t rtl8221b_read_mdio(uint addr, uint st, uint op, uint reg) {
 
   return data;
 }
+#pragma clang diagnostic pop
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-identifier-length"
 void rtl8221b_write_mdio(uint addr, uint st, uint op, uint reg, uint val) {
 
   // PRE_32
@@ -89,28 +97,28 @@ void rtl8221b_write_mdio(uint addr, uint st, uint op, uint reg, uint val) {
 
   // ST
   for (int i = 0; i < 2; i++) {
-    uint bit = (st >> (1 - i)) & 0x01;
+    uint const bit = (st >> (1 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
 
   // OP
   for (int i = 0; i < 2; i++) {
-    uint bit = (op >> (1 - i)) & 0x01;
+    uint const bit = (op >> (1 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
 
   // PA5
   for (int i = 0; i < 5; i++) {
-    uint bit = (addr >> (4 - i)) & 0x01;
+    uint const bit = (addr >> (4 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
 
   // RA5
   for (int i = 0; i < 5; i++) {
-    uint bit = (reg >> (4 - i)) & 0x01;
+    uint const bit = (reg >> (4 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
@@ -120,7 +128,7 @@ void rtl8221b_write_mdio(uint addr, uint st, uint op, uint reg, uint val) {
   rtl8221b_mdio_clock(false, 0);
 
   for (int i = 0; i < 16; i++) {
-    uint bit = (val >> (15 - i)) & 0x01;
+    uint const bit = (val >> (15 - i)) & 0x01;
 
     rtl8221b_mdio_clock(false, bit);
   }
@@ -132,6 +140,7 @@ void rtl8221b_write_mdio(uint addr, uint st, uint op, uint reg, uint val) {
   sleep_us(1);
   gpio_put(MDC_PIN, false);
 }
+#pragma clang diagnostic pop
 
 void rtl8221b_write_reg(uint phy_addr, uint addr, uint reg, uint val) {
   rtl8221b_write_mdio(phy_addr, 0, 0, addr,
@@ -143,7 +152,7 @@ void rtl8221b_write_reg(uint phy_addr, uint addr, uint reg, uint val) {
 uint16_t rtl8221b_read_reg(uint phy_addr, uint addr, uint reg) {
   rtl8221b_write_mdio(phy_addr, 0, 0, addr,
                       reg); // write to register 13 the address we want
-  uint16_t val = rtl8221b_read_mdio(
+  uint16_t const val = rtl8221b_read_mdio(
       phy_addr, 0, 2, addr); // write to register 14 the actual value
   return val;
 }
@@ -168,7 +177,7 @@ uint16_t rtl8221b_read_reg_22(uint phy_addr, uint addr, uint reg) {
   rtl8221b_write_mdio(
       phy_addr, 1, 1, 13,
       0x4000 + addr); // write to register 13 b'01000000' + the address
-  uint16_t val = rtl8221b_read_mdio(
+  uint16_t const val = rtl8221b_read_mdio(
       phy_addr, 1, 2, 14); // write to register 14 the actual value
   return val;
 }

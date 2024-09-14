@@ -1,3 +1,5 @@
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "cppcoreguidelines-avoid-c-arrays"
 //
 // Created by john on 8/7/23.
 //
@@ -20,21 +22,21 @@
 #define DEF_PARITY 0
 #define DEF_DATA_BITS 8
 
-typedef struct {
-  uart_inst_t *const inst;
+using uart_id_t = struct uart_id_t {
+  uart_inst_t *const inst; // NOLINT(*-avoid-const-or-ref-data-members)
   uint irq;
   void *irq_fn;
   uint8_t tx_pin;
   uint8_t rx_pin;
   uint8_t con_led_pin;
-} uart_id_t;
+};
 
-typedef struct {
+using uart_data_t = struct uart_data_t {
   cdc_line_coding_t usb_lc;
   cdc_line_coding_t uart_lc;
-  uint8_t uart_buffer[BUFFER_SIZE];
+  uint8_t uart_buffer[BUFFER_SIZE]; // NOLINT(*-avoid-c-arrays)
   uint32_t uart_pos;
-} uart_data_t;
+};
 
 void update_uart_cfg();
 void dma_irq_fn();
@@ -80,16 +82,14 @@ public:
   [[nodiscard]] PIO get_pio(bool is_rx) const {
     if (is_rx) {
       return rx_pio;
-    } else {
-      return tx_pio;
     }
+    return tx_pio;
   }
   [[nodiscard]] uint get_sm(bool is_rx) const {
     if (is_rx) {
       return rx_sm;
-    } else {
-      return tx_sm;
     }
+    return tx_sm;
   }
   void process();
   void dma_irq() const;
@@ -109,3 +109,5 @@ private:
 extern PIO_Uart uart;
 
 #endif // PICO_SFP_UART_UART_HANDLER_H
+
+#pragma clang diagnostic pop

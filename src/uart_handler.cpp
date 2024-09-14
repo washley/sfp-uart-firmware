@@ -1,13 +1,24 @@
 #pragma clang diagnostic push
+#pragma ide diagnostic ignored                                                 \
+    "cppcoreguidelines-pro-bounds-array-to-pointer-decay"
+#pragma ide diagnostic ignored "bugprone-narrowing-conversions"
+#pragma ide diagnostic ignored "readability-use-anyofallof"
+#pragma ide diagnostic ignored "readability-function-cognitive-complexity"
+#pragma ide diagnostic ignored "readability-identifier-length"
+#pragma ide diagnostic ignored "cert-err33-c"
+#pragma ide diagnostic ignored "cppcoreguidelines-pro-type-vararg"
+#pragma ide diagnostic ignored "cppcoreguidelines-avoid-c-arrays"
+#pragma ide diagnostic ignored "misc-use-anonymous-namespace"
 //
 // Created by john on 8/7/23.
 //
+#include "uart_handler.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/structs/clocks.h"
-#include "uart_handler.h"
 #include "uart_rx.pio.h"
 #include "uart_tx.pio.h"
+#include <algorithm>
 #include <cctype>
 
 uart_data_t UART_DATA;
@@ -48,76 +59,88 @@ static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin) {
       (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
 }
 
-PIO_Uart::PIO_Uart() {
-  this->rx_pin = 7;
-  this->tx_pin = 0;
-  this->baud = 115200;
-}
+PIO_Uart::PIO_Uart() : rx_pin(7), tx_pin(0), baud(115200) {}
 void PIO_Uart::print_pin_state() {
-  uint8_t pin_array_size = sizeof(default_pin_states) / 3;
+  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
   char out[25];
-  for (int i = 0; i < pin_array_size; i++) {
-    sprintf(out, "%s(%d) ", gpio_translation[i].name,
-            gpio_translation[i].sfp_pin);
+  for (auto &i : gpio_translation) {
+    sprintf(static_cast<char *>(out), "%s(%d) ", static_cast<char *>(i.name),
+            i.sfp_pin);
     console_print(out, false);
   }
   console_print("");
-  console_print("   ", false);
+  // console_print("   ", false);
   for (int i = 0; i < pin_array_size; i++) {
-    sprintf(out, "%b ", gpio_get(default_pin_states[i].pin));
-    for (int x = 0; x < strlen(gpio_translation[i].name) + 3; x++) {
+    sprintf(static_cast<char *>(out), "%b ",
+            static_cast<int>(gpio_get(default_pin_states[i].pin)));
+    for (int x = 0;
+         x <
+         static_cast<int>((strlen(static_cast<char *>(gpio_translation[i].name)) + 2.5) /
+               2);
+         x++) {
       console_print(" ", false);
     }
-    console_print(out, false);
+    console_print(static_cast<char *>(out), false);
+    for (int x = 0;
+         x <
+         static_cast<int>((strlen(static_cast<char *>(gpio_translation[i].name)) + 3.5) /
+               2);
+         x++) {
+      console_print(" ", false);
+    }
   }
   console_print("");
 }
 
 void PIO_Uart::set_gpio_state(uint8_t pin) {
-  uint8_t pin_array_size = sizeof(default_pin_states) / 3;
-  for (int i = 0; i < pin_array_size; i++) {
-    if (pin != default_pin_states[i].pin)
+  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
+  for (auto &default_pin_state : default_pin_states) {
+    if (pin != default_pin_state.pin) {
       continue;
+    }
     // initialize pin
-    gpio_init(default_pin_states[i].pin);
-    gpio_set_dir(default_pin_states[i].pin, GPIO_IN);
-    gpio_set_function(default_pin_states[i].pin, GPIO_FUNC_SIO);
-    gpio_set_drive_strength(default_pin_states[i].pin, GPIO_DRIVE_STRENGTH_8MA);
-    if (default_pin_states[i].pull_en == 0) {
-      gpio_disable_pulls(default_pin_states[i].pin);
+    gpio_init(default_pin_state.pin);
+    gpio_set_dir(default_pin_state.pin, GPIO_IN);
+    gpio_set_function(default_pin_state.pin, GPIO_FUNC_SIO);
+    gpio_set_drive_strength(default_pin_state.pin, GPIO_DRIVE_STRENGTH_8MA);
+    if (default_pin_state.pull_en == 0) {
+      gpio_disable_pulls(default_pin_state.pin);
     } else {
-      if (default_pin_states[i].pull_dir == 1) {
-        gpio_pull_up(default_pin_states[i].pin);
+      if (default_pin_state.pull_dir == 1) {
+        gpio_pull_up(default_pin_state.pin);
       } else {
-        gpio_pull_down(default_pin_states[i].pin);
+        gpio_pull_down(default_pin_state.pin);
       }
     }
   }
 }
 
 char *PIO_Uart::gpio_pin_name(uint8_t pin) {
-  uint8_t pin_array_size = sizeof(default_pin_states) / 3;
-  for (int i = 0; i < pin_array_size; i++) {
-    if (pin == gpio_translation[i].sfp_pin)
-      return gpio_translation[i].name;
+  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
+  for (auto &i : gpio_translation) {
+    if (pin == i.sfp_pin) {
+      return i.name;
+    }
   }
   return nullptr;
 }
 
 bool PIO_Uart::valid_gpio_pin(uint8_t pin) {
-  uint8_t pin_array_size = sizeof(default_pin_states) / 3;
-  for (int i = 0; i < pin_array_size; i++) {
-    if (pin == gpio_translation[i].sfp_pin)
+  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
+  for (auto &i : gpio_translation) {
+    if (pin == i.sfp_pin) {
       return true;
+    }
   }
   return false;
 }
 
 uint8_t PIO_Uart::translate_sfp_to_local(uint8_t pin) {
-  uint8_t pin_array_size = sizeof(default_pin_states) / 3;
-  for (int i = 0; i < pin_array_size; i++) {
-    if (pin == gpio_translation[i].sfp_pin)
-      return gpio_translation[i].local_pin;
+  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
+  for (auto &i : gpio_translation) {
+    if (pin == i.sfp_pin) {
+      return i.local_pin;
+    }
   }
   return gpio_translation[9].local_pin;
 }
@@ -148,7 +171,7 @@ void PIO_Uart::set_uart_pin(bool is_rx, uint8_t pin) {
         new_pin = gpio_translation[8].local_pin;
       }
       char *name = gpio_pin_name(new_pin);
-      if (name) {
+      if (name != nullptr) {
         console_print("Pin already taken, moving to ", false);
         console_print(name);
       } else {
@@ -166,7 +189,7 @@ void PIO_Uart::set_uart_pin(bool is_rx, uint8_t pin) {
                 .local_pin; // NOLINT(cppcoreguidelines-narrowing-conversions)
       }
       char *name = gpio_pin_name(new_pin);
-      if (name) {
+      if (name != nullptr) {
         console_print("Pin already taken, moving to ", false);
         console_print(name);
       } else {
@@ -198,8 +221,8 @@ void PIO_Uart::set_uart_pin(bool is_rx, uint8_t pin) {
         true); // Set pio to tell us when the FIFO is NOT empty
   } else {
     pio_gpio_init(pio, new_pin);
-    pio_sm_set_pins_with_mask(pio, 0, 1u << new_pin, 1u << new_pin);
-    pio_sm_set_pindirs_with_mask(pio, 0, 1u << new_pin, 1u << new_pin);
+    pio_sm_set_pins_with_mask(pio, 0, 1 << new_pin, 1 << new_pin);
+    pio_sm_set_pindirs_with_mask(pio, 0, 1 << new_pin, 1 << new_pin);
     pio_sm_set_out_pins(pio, 0, new_pin, 1);
     pio_sm_set_sideset_pins(pio, 0, new_pin);
   }
@@ -210,8 +233,8 @@ void PIO_Uart::set_baud(uint32_t set_baud) {
   this->baud = set_baud;
   uart_set_baudrate(UART_ID.inst, set_baud);
 
-  float div =
-      (float)clock_get_hz(clk_sys) /
+  float const div =
+      static_cast<float>(clock_get_hz(clk_sys)) /
       (8 * this->baud); // NOLINT(cppcoreguidelines-narrowing-conversions)
   // disable statemachine if not already disabled
   pio_sm_set_enabled(pio0, 0, false);
@@ -226,6 +249,9 @@ void PIO_Uart::set_baud(uint32_t set_baud) {
   pio_sm_set_enabled(pio1, 0, true);
 }
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "google-readability-casting"
+#pragma ide diagnostic ignored "cppcoreguidelines-pro-bounds-pointer-arithmetic"
 void PIO_Uart::init() {
   /// SETUP RX PIO and DMA RING BUFFER
   // configure rx pin
@@ -251,8 +277,8 @@ void PIO_Uart::init() {
   sm_config_set_fifo_join(&pio_config, PIO_FIFO_JOIN_RX);
 
   // SM transmits 1 bit per 8 execution cycles.
-  float div =
-      (float)clock_get_hz(clk_sys) /
+  float const div =
+      static_cast<float>(clock_get_hz(clk_sys)) /
       (8 * this->baud); // NOLINT(cppcoreguidelines-narrowing-conversions)
   sm_config_set_clkdiv(&pio_config, div);
 
@@ -308,9 +334,9 @@ void PIO_Uart::init() {
   //
   // set a IRQ if the dma channel ever runs out of runs, theoretically should
   // never happen.
-  if (irq_get_exclusive_handler(this->p_dma_irq)) {
+  if (irq_get_exclusive_handler(this->p_dma_irq) != nullptr) {
     this->p_dma_irq++;
-    if (irq_get_exclusive_handler(this->p_dma_irq)) {
+    if (irq_get_exclusive_handler(this->p_dma_irq) != nullptr) {
       panic("All IRQs are in use");
     }
   }
@@ -331,10 +357,10 @@ void PIO_Uart::init() {
   // SM transmits 1 bit per 8 execution cycles.
   sm_config_set_clkdiv(&c_tx, div);
 
-  pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin,
-                            1u << this->tx_pin);
-  pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1u << this->tx_pin,
-                               1u << this->tx_pin);
+  pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1 << this->tx_pin,
+                            1 << this->tx_pin);
+  pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1 << this->tx_pin,
+                               1 << this->tx_pin);
   pio_gpio_init(this->tx_pio, this->tx_pin);
   sm_config_set_out_pins(&c_tx, this->tx_pin, 1);
   sm_config_set_sideset_pins(&c_tx, this->tx_pin);
@@ -362,39 +388,47 @@ void PIO_Uart::init() {
   /* Buffer */
   UART_DATA.uart_pos = 0;
 }
+#pragma clang diagnostic pop
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "cppcoreguidelines-pro-bounds-pointer-arithmetic"
 // reads in characters from usb UART one at a time and puts it into the TX
 // PIO for transmission
 void PIO_Uart::uart_read_usb_bytes() {
-  uint32_t len = tud_cdc_n_available(0);
-  if (len) {
-    uint32_t count;
+  uint32_t const len = tud_cdc_n_available(0);
+  if (len != 0) {
+    uint32_t count = 0;
     uint8_t data_buf[256] = {};
     count = tud_cdc_n_read(0, &data_buf, len);
-    if (count) {
-      uint8_t *s = data_buf;
-      while (*s)
-        pio_sm_put_blocking(uart.get_pio(false), uart.get_sm(false),
-                            (uint32_t)*s++);
+    if (count == 0) {
+      return;
+    }
+    uint8_t *s = data_buf;
+    while (*s != 0) {
+      pio_sm_put_blocking(uart.get_pio(false), uart.get_sm(false),
+                          static_cast<uint32_t>(*s++));
     }
   }
 }
+#pragma clang diagnostic pop
 // reads data from DMA rx buffer, transfers it to UART buffer
 // then copies entire uart buffer to USB for virtual serial
 void PIO_Uart::uart_write_usb_bytes() {
-  while (this->can_read_uart()) {
+  while (this->can_read_uart() != 0) {
     this->uart_rx_read();
   }
-  if (UART_DATA.uart_pos) {
-    uint32_t count;
+  if (UART_DATA.uart_pos != 0) {
+    uint32_t count = 0;
 
     count = tud_cdc_n_write(0, UART_DATA.uart_buffer, UART_DATA.uart_pos);
-    if (count < UART_DATA.uart_pos)
+    if (count < UART_DATA.uart_pos) {
       memmove(UART_DATA.uart_buffer, &UART_DATA.uart_buffer[count],
               UART_DATA.uart_pos - count);
+    }
     UART_DATA.uart_pos -= count;
-    if (count)
+    if (count != 0) {
       tud_cdc_n_write_flush(0);
+    }
   }
 }
 
@@ -403,8 +437,7 @@ uint PIO_Uart::can_read_uart() const {
   uint available = 0xffffffff -
                    dma_hw->ch[this->rx_dma_channel].transfer_count -
                    this->rx_buffer_pos;
-  if (available > RX_BUFFER_SIZE)
-    available = RX_BUFFER_SIZE;
+  available = std::min<uint>(available, RX_BUFFER_SIZE);
   return available;
 }
 
@@ -412,7 +445,7 @@ uint PIO_Uart::can_read_uart() const {
 // buffer
 uint8_t PIO_Uart::uart_rx_read() {
   // subtract maximum transfers from the total amount transferred
-  uint transfer_count =
+  uint const transfer_count =
       0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count;
   // check if there is an overflow. If there is then retrieve the full buffer
   // size
@@ -420,11 +453,12 @@ uint8_t PIO_Uart::uart_rx_read() {
     this->rx_buffer_pos = transfer_count - RX_BUFFER_SIZE;
     console_print("rx buffer overflowed");
   }
-  // TODO: Rewrite this function to use memmove instead so that entire blocks
+  // TODO(john): Rewrite this function to use memmove instead so that entire
+  // blocks
   //  can be transferred faster
   // the value is at the remainder of the position divided by the buffer size
   // this is due to the buffer being a ring buffer
-  uint8_t value = this->rx_buffer[this->rx_buffer_pos % RX_BUFFER_SIZE];
+  uint8_t const value = this->rx_buffer[this->rx_buffer_pos % RX_BUFFER_SIZE];
 
   // after we retrieve a value increment the buffer position
   if (this->rx_buffer_pos < transfer_count) {
@@ -437,11 +471,9 @@ uint8_t PIO_Uart::uart_rx_read() {
 
 // checks if the DMA RX buffer has overflowed
 bool PIO_Uart::uart_rx_overflow() const {
-  uint transfer_count =
+  uint const transfer_count =
       0xffffffff - dma_hw->ch[this->rx_dma_channel].transfer_count;
-  if (transfer_count - this->rx_buffer_pos > RX_BUFFER_SIZE)
-    return true;
-  return false;
+  return transfer_count - this->rx_buffer_pos > RX_BUFFER_SIZE;
 }
 
 void PIO_Uart::process() {
@@ -451,15 +483,19 @@ void PIO_Uart::process() {
   uart_write_usb_bytes();
 }
 
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "google-readability-casting"
+#pragma ide diagnostic ignored "cppcoreguidelines-pro-bounds-pointer-arithmetic"
 // Function that resets rx DMA request in the unlikely event 4 billion
 // bytes get transferred
 void PIO_Uart::dma_irq() const {
-  dma_hw->ints0 = 1u << this->rx_dma_channel;
+  dma_hw->ints0 = 1 << this->rx_dma_channel;
   // Give the channel a new wave table entry to read from, and re-trigger it
   dma_channel_set_read_addr(this->rx_dma_channel,
                             (uint8_t *)&pio0->rxf[0] + 3 // read address
                             ,
                             true);
 }
+#pragma clang diagnostic pop
 
 #pragma clang diagnostic pop
