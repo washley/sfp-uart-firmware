@@ -28,25 +28,23 @@
 #define STATUS_ADDRESS_NAK 2
 
 using hid_i2c_packet = struct TU_ATTR_PACKED {
-  uint8_t request;                  /**< command request */
-  uint8_t address;                  /**< command length */
-  uint8_t length;                   /**< command length */
-  uint8_t status;                   /**< command status bits */
-  uint8_t eeprom_addr;              /**< address to read or write from eeprom*/
-  //NOLINTNEXTLINE(*-avoid-c-arrays)
+  uint8_t request;     /**< command request */
+  uint8_t address;     /**< command length */
+  uint8_t length;      /**< command length */
+  uint8_t status;      /**< command status bits */
+  uint8_t eeprom_addr; /**< address to read or write from eeprom*/
+  // NOLINTNEXTLINE(*-avoid-c-arrays)
   uint8_t buffer[HID_SIZE - 5 - 1]; /**< data for request */
 };
 
-using raw_i2c_request = struct TU_ATTR_PACKED raw_i2c_request{
+using raw_i2c_request = struct TU_ATTR_PACKED raw_i2c_request {
   uint8_t rhport;
   uint8_t stage;
   tusb_control_request_t const *request;
-
 };
-using i2c_request = struct TU_ATTR_PACKED i2c_request{
+using i2c_request = struct TU_ATTR_PACKED i2c_request {
   hid_i2c_packet *hid_packet;
   raw_i2c_request *raw_request;
-
 };
 
 bool i2c_command(i2c_request request, int return_path);

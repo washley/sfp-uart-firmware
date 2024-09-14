@@ -1,5 +1,6 @@
 #pragma clang diagnostic push
-#pragma ide diagnostic ignored "cppcoreguidelines-pro-bounds-array-to-pointer-decay"
+#pragma ide diagnostic ignored                                                 \
+    "cppcoreguidelines-pro-bounds-array-to-pointer-decay"
 #pragma ide diagnostic ignored "bugprone-narrowing-conversions"
 #pragma ide diagnostic ignored "readability-use-anyofallof"
 #pragma ide diagnostic ignored "readability-function-cognitive-complexity"
@@ -11,10 +12,10 @@
 //
 // Created by john on 8/7/23.
 //
+#include "uart_handler.h"
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/structs/clocks.h"
-#include "uart_handler.h"
 #include "uart_rx.pio.h"
 #include "uart_tx.pio.h"
 #include <algorithm>
@@ -58,28 +59,33 @@ static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin) {
       (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
 }
 
-PIO_Uart::PIO_Uart() : rx_pin(7), tx_pin(0), baud(115200) {
-
-
-
-}
+PIO_Uart::PIO_Uart() : rx_pin(7), tx_pin(0), baud(115200) {}
 void PIO_Uart::print_pin_state() {
   uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
   char out[25];
-  for (auto & i : gpio_translation) {
+  for (auto &i : gpio_translation) {
     sprintf(static_cast<char *>(out), "%s(%d) ", static_cast<char *>(i.name),
             i.sfp_pin);
     console_print(out, false);
   }
   console_print("");
-  //console_print("   ", false);
+  // console_print("   ", false);
   for (int i = 0; i < pin_array_size; i++) {
-    sprintf(static_cast<char *>(out), "%b ", static_cast<int>(gpio_get(default_pin_states[i].pin)));
-    for (int x = 0; x < (int)((strlen(static_cast<char *>(gpio_translation[i].name)) + 2.5)/2); x++) {
+    sprintf(static_cast<char *>(out), "%b ",
+            static_cast<int>(gpio_get(default_pin_states[i].pin)));
+    for (int x = 0;
+         x <
+         static_cast<int>((strlen(static_cast<char *>(gpio_translation[i].name)) + 2.5) /
+               2);
+         x++) {
       console_print(" ", false);
     }
     console_print(static_cast<char *>(out), false);
-    for (int x = 0; x < (int)((strlen(static_cast<char *>(gpio_translation[i].name)) + 3.5)/2); x++) {
+    for (int x = 0;
+         x <
+         static_cast<int>((strlen(static_cast<char *>(gpio_translation[i].name)) + 3.5) /
+               2);
+         x++) {
       console_print(" ", false);
     }
   }
@@ -88,7 +94,7 @@ void PIO_Uart::print_pin_state() {
 
 void PIO_Uart::set_gpio_state(uint8_t pin) {
   uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
-  for (auto & default_pin_state : default_pin_states) {
+  for (auto &default_pin_state : default_pin_states) {
     if (pin != default_pin_state.pin) {
       continue;
     }
@@ -111,7 +117,7 @@ void PIO_Uart::set_gpio_state(uint8_t pin) {
 
 char *PIO_Uart::gpio_pin_name(uint8_t pin) {
   uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
-  for (auto & i : gpio_translation) {
+  for (auto &i : gpio_translation) {
     if (pin == i.sfp_pin) {
       return i.name;
     }
@@ -121,7 +127,7 @@ char *PIO_Uart::gpio_pin_name(uint8_t pin) {
 
 bool PIO_Uart::valid_gpio_pin(uint8_t pin) {
   uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
-  for (auto & i : gpio_translation) {
+  for (auto &i : gpio_translation) {
     if (pin == i.sfp_pin) {
       return true;
     }
@@ -131,7 +137,7 @@ bool PIO_Uart::valid_gpio_pin(uint8_t pin) {
 
 uint8_t PIO_Uart::translate_sfp_to_local(uint8_t pin) {
   uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
-  for (auto & i : gpio_translation) {
+  for (auto &i : gpio_translation) {
     if (pin == i.sfp_pin) {
       return i.local_pin;
     }
@@ -447,7 +453,8 @@ uint8_t PIO_Uart::uart_rx_read() {
     this->rx_buffer_pos = transfer_count - RX_BUFFER_SIZE;
     console_print("rx buffer overflowed");
   }
-  // TODO(john): Rewrite this function to use memmove instead so that entire blocks
+  // TODO(john): Rewrite this function to use memmove instead so that entire
+  // blocks
   //  can be transferred faster
   // the value is at the remainder of the position divided by the buffer size
   // this is due to the buffer being a ring buffer

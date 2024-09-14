@@ -16,7 +16,7 @@ cpp-linter:
     - apk add clang-extra-tools
     - find . -name '*.cpp' -exec clang-tidy --fix {} \; | tee clang-tidy.log
     # Fail the job if errors were found:
-#    - ! grep "Found compiler error" clang-tidy.log
+  #    - ! grep "Found compiler error" clang-tidy.log
   rules:
     # Executing for every commit on the main branch where C++ files were modified:
     - if: $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == "master"

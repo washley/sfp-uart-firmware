@@ -187,12 +187,12 @@ uint8_t rtl_serdes_mode = 2;
 int con = 0;
 
 void set_rtl_speed() {
-  auto eeprom_reg = (speed_reg)eeprom_ptr->read(0);
-  speed_reg r = speed_reg(eeprom_reg);
+  auto eeprom_reg = speed_reg(eeprom_c::read(0));
+  auto r = speed_reg(eeprom_reg); // NOLINT(*-identifier-length)
   if (r.serdes_active) {
     rtl_serdes_mode = r.serdes_mode;
   }
-  uint rtl8221b_addr = 0;
+  uint const rtl8221b_addr = 0;
   rtl8221b_write_reg(
       rtl8221b_addr, 30, 0x75f3,
       0); // undocumented thingy according to
@@ -219,8 +219,8 @@ void set_rtl_speed() {
                      (val & 0b1111111111111000) + 0x8);
   if (r.eth_active) {
     val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x7582);
-    uint16_t speed1 = r.eth_speed & 0x3;
-    uint16_t speed2 = (r.eth_speed & 0x4) << 12;
+    uint16_t const speed1 = r.eth_speed & 0x3;
+    uint16_t const speed2 = (r.eth_speed & 0x4) << 12;
     val = (val & 0b1100111111111100) + speed1 + speed2;
     rtl8221b_write_reg(rtl8221b_addr, 30, 0x7852, val);
   }
@@ -245,7 +245,7 @@ uint32_t lastCheckMs = 0;
 uint32_t lastStateCheckMs = 0;
 uint32_t next_check = 100;
 uint8_t rtl_state = 0;
-enum RTL_STATE_MACHINE{
+enum RTL_STATE_MACHINE { // NOLINT(*-enum-size)
   RTL_MODE_RESET = 0,
   RTL_MODE_SETTINGS = 1,
   RTL_MODE_LINK = 2,
@@ -257,33 +257,34 @@ bool RTL_LINK = false;
 // This function resets the PHY until it gets a lock, no idea why I need todo
 // this.
 void handle_rtl_reset() {
-  if(!has_rtl){
+  if (!has_rtl) {
     return;
   }
   char str[10]; // NOLINT(*-avoid-c-arrays)
   uint16_t val = 0;
-  uint32_t msSinceBoot = to_ms_since_boot(get_absolute_time());
+  uint32_t const msSinceBoot = to_ms_since_boot(get_absolute_time());
   if (msSinceBoot - lastStateCheckMs > next_check) {
     bool update_check = false;
     switch (rtl_state) {
     case 0:
-        //      console_print("RTL Reset High");
-        //      sprintf(str, "%lu", msSinceBoot);
-        //      console_print(str);
-        //      console_print("\r\n");
+      //      console_print("RTL Reset High");
+      //      sprintf(str, "%lu", msSinceBoot);
+      //      console_print(str);
+      //      console_print("\r\n");
       gpio_put(PHY_RST_PIN, true);
       rtl_state = RTL_MODE_SETTINGS;
       lastStateCheckMs = 50;
       update_check = true;
       break;
     case 1:
-//      console_print("RTL Settings set");
-//      sprintf(str, "%lu", msSinceBoot);
-//      console_print(str);
-//      console_print("\r\n");
+      //      console_print("RTL Settings set");
+      //      sprintf(str, "%lu", msSinceBoot);
+      //      console_print(str);
+      //      console_print("\r\n");
       set_rtl_speed();
       // Set RTL LED Config
-      rtl8221b_write_reg(0, 31, 0xD032, 0b0000000000000000); // LED0 On all speeds
+      rtl8221b_write_reg(0, 31, 0xD032,
+                         0b0000000000000000); // LED0 On all speeds
       rtl8221b_write_reg(0, 31, 0xD034, 0b0000000000000000); // LED1 On 1000mbps
       rtl8221b_write_reg(0, 31, 0xD036, 0b0000000000000000); // LED2 On 2.5gbps
       val = rtl8221b_read_reg(0, 31, 0xD040);
@@ -295,10 +296,10 @@ void handle_rtl_reset() {
     case 2:
       val = rtl8221b_read_reg(0, 30, 0x758D);
       if ((val & 0b0000000000000100) != 0) {
-//        console_print("Link Active");
-//        sprintf(str, "%lu", msSinceBoot);
-//        console_print(str);
-//        console_print("\r\n");
+        //        console_print("Link Active");
+        //        sprintf(str, "%lu", msSinceBoot);
+        //        console_print(str);
+        //        console_print("\r\n");
         gpio_put(RTL_LINK_PIN, true);
         rtl_state = RTL_MODE_ACTIVE;
         update_check = true;
@@ -307,10 +308,10 @@ void handle_rtl_reset() {
     case 3:
       val = rtl8221b_read_reg(0, 30, 0x758D);
       if ((val & 0b0000000000000100) == 0) {
-//        console_print("Link Inactive");
-//        sprintf(str, "%lu", msSinceBoot);
-//        console_print(str);
-//        console_print("\r\n");
+        //        console_print("Link Inactive");
+        //        sprintf(str, "%lu", msSinceBoot);
+        //        console_print(str);
+        //        console_print("\r\n");
         gpio_put(RTL_LINK_PIN, false);
         rtl_state = RTL_MODE_LINK;
         update_check = true;
@@ -319,19 +320,18 @@ void handle_rtl_reset() {
     default:
       break;
     }
-    if(update_check){
+    if (update_check) {
       lastStateCheckMs = msSinceBoot;
       lastCheckMs = msSinceBoot;
     }
-
   }
   if (msSinceBoot - lastCheckMs > 8000) {
     lastCheckMs = to_ms_since_boot(get_absolute_time());
     if (rtl_state != RTL_MODE_ACTIVE) {
-//      console_print("RTL Reset Low");
-//      sprintf(str, "%lu", msSinceBoot);
-//      console_print(str);
-//      console_print("\r\n");
+      //      console_print("RTL Reset Low");
+      //      sprintf(str, "%lu", msSinceBoot);
+      //      console_print(str);
+      //      console_print("\r\n");
       // sets speed to last speed
       gpio_put(RTL_LINK_PIN, false);
       gpio_put(PHY_RST_PIN, false);
@@ -352,9 +352,9 @@ void loop2() {
     con = 0;
   }
   handle_rtl_reset();
-  if (gpio_get_out_level(UART_ID.con_led_pin) != con) {
-    gpio_put(UART_ID.con_led_pin, con);
-    if (con) {
+  if (static_cast<int>(gpio_get_out_level(UART_ID.con_led_pin)) != con) {
+    gpio_put(UART_ID.con_led_pin, con != 0);
+    if (con != 0) {
       debug_print("CDC Console Connected");
       //            static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
       //            cdc_print_to_usb(clear);
@@ -363,16 +363,16 @@ void loop2() {
       debug_print("CDC Console Disconnected");
     }
   }
-   #ifndef NDEBUG
-       loop_count++;
-       if (loop_count >= INT32_MAX-2){
-           loop_count = 0;
-       }
-       if(loop_count % 45000 == 0) {
-           debug_print_mdio();
-           debug_print("");
-       }
-   #endif
+#ifndef NDEBUG
+  loop_count++;
+  if (loop_count >= INT32_MAX - 2) {
+    loop_count = 0;
+  }
+  if (loop_count % 45000 == 0) {
+    debug_print_mdio();
+    debug_print("");
+  }
+#endif
 }
 bool SFP_EN = false;
 void loop() {
@@ -450,8 +450,8 @@ int main() {
   // [       the ASCII left square brace character, value 0x5B.
   // 2       the ASCII character for numeral 2, value 0x32.
   // J       the ASCII character for the letter J, value 0x4A.
-  static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0};
-  console_print(clear);
+  static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0}; // NOLINT(*-avoid-c-arrays)
+  console_print(static_cast<char *>(clear));
   console_print("Initializing");
   // link LEDs
   gpio_init(RTL_LINK_PIN);
@@ -518,11 +518,13 @@ int main() {
   gpio_put(PHY_RST_PIN, true);
   multicore_launch_core1(core1_entry);
   sleep_ms(5);
-  //check if the media converter responds
-  if(rtl8221b_read_reg(0, 1, 0x003) !=0){
+  // check if the media converter responds
+  if (rtl8221b_read_reg(0, 1, 0x003) != 0) {
+    cdc.set_has_rtl(true);
     has_rtl = true;
     console_print("Media Converter Found");
-  }else{
+  } else {
+    cdc.set_has_rtl(false);
     console_print("Media Converter Missing, assuming SFP2");
   }
   while (true) {

@@ -22,7 +22,7 @@
 #define DEF_PARITY 0
 #define DEF_DATA_BITS 8
 
-using uart_id_t = struct uart_id_t{
+using uart_id_t = struct uart_id_t {
   uart_inst_t *const inst; // NOLINT(*-avoid-const-or-ref-data-members)
   uint irq;
   void *irq_fn;
@@ -31,7 +31,7 @@ using uart_id_t = struct uart_id_t{
   uint8_t con_led_pin;
 };
 
-using uart_data_t = struct uart_data_t{
+using uart_data_t = struct uart_data_t {
   cdc_line_coding_t usb_lc;
   cdc_line_coding_t uart_lc;
   uint8_t uart_buffer[BUFFER_SIZE]; // NOLINT(*-avoid-c-arrays)
@@ -56,7 +56,7 @@ class PIO_Uart {
   struct gpio_default_state default_pin_states[10] = {
       // pin,pull enable,pull dir
       {4, 0, 0},  // TX_DISABLE( SFP 3)
-        {7, 0, 1},  // TX_Fault ( SFP 2)
+      {7, 0, 1},  // TX_Fault ( SFP 2)
       {6, 1, 1},  // RX_LOS ( SFP 8)
       {16, 1, 1}, // SDA ( SFP 4)
       {17, 1, 1}, // SCL ( SFP 5)
@@ -84,14 +84,12 @@ public:
       return rx_pio;
     }
     return tx_pio;
-
   }
   [[nodiscard]] uint get_sm(bool is_rx) const {
     if (is_rx) {
       return rx_sm;
     }
     return tx_sm;
-
   }
   void process();
   void dma_irq() const;
