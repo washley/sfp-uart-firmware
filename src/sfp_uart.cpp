@@ -325,7 +325,7 @@ void handle_rtl_reset() {
       lastCheckMs = msSinceBoot;
     }
   }
-  if (msSinceBoot - lastCheckMs > 8000) {
+  if (msSinceBoot - lastCheckMs > 9000) {
     lastCheckMs = to_ms_since_boot(get_absolute_time());
     if (rtl_state != RTL_MODE_ACTIVE) {
       //      console_print("RTL Reset Low");
