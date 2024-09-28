@@ -15,6 +15,9 @@
 #include <cstring>
 #include <string> // NOLINT(*-include-cleaner)
 #include <vector> // NOLINT(*-include-cleaner)
+#include "hardware/structs/vreg_and_chip_reset.h"
+
+extern uint32_t bod_disable_ms;
 
 [[maybe_unused]] uint8_t cdc_handler::uart_buf_get() {
   if (this->CONSOLE_DATA.uart_head_pos > this->CONSOLE_DATA.uart_tail_pos) {
@@ -411,6 +414,7 @@ void cdc_handler::i2c_helper(bool write) {
   }
   i2c_request request;
   hid_i2c_packet i2CPacket;
+  memset(i2CPacket.buffer, 0, HID_SIZE - 5 - 1);
   i2CPacket.request = 7;
   i2CPacket.address = data[0];
   uint8_t chip_address = data[0];   // NOLINT(*-init-variables)
@@ -442,7 +446,7 @@ void cdc_handler::i2c_helper(bool write) {
     request.hid_packet = &i2CPacket;
     i2c_command(request, 2); // I2C write address so we read the correct section
 
-    uint8_t buffer_size = sizeof(request.hid_packet->buffer);
+    uint8_t buffer_size = HID_SIZE;
     uint16_t requested_length = total_length;
     buffer_size = std::min<int>(requested_length, buffer_size);
     append_string_len(static_cast<char *>(output_string), "\r\n", 2);
@@ -651,12 +655,18 @@ void cdc_handler::cmd_disable_sfp() {
 }
 
 void cdc_handler::cmd_enable_sfp() {
+  vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 0 ;
+  bod_disable_ms = to_ms_since_boot(get_absolute_time());
+  sleep_ms(1);
   gpio_set_dir(SFP_EN_PIN, GPIO_IN);
   gpio_pull_up(SFP_EN_PIN);
   cdc_print_to_usb("SFP Power Enabled\r\n>");
 }
 
 void cdc_handler::cmd_cycle_sfp() {
+  vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 0 ;
+  bod_disable_ms = to_ms_since_boot(get_absolute_time());
+  sleep_ms(1);
   gpio_disable_pulls(SFP_EN_PIN);
   gpio_set_dir(SFP_EN_PIN, GPIO_OUT);
   gpio_put(SFP_EN_PIN, false);

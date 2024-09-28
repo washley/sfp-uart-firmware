@@ -4,6 +4,7 @@
     "cppcoreguidelines-avoid-non-const-global-variables"
 #include <sys/cdefs.h>
 #include <valarray>
+#include "hardware/structs/vreg_and_chip_reset.h"
 // SPDX-License-Identifier: MIT
 /*
  * Copyright 2023 John "Whinis" Turner
@@ -375,16 +376,25 @@ void loop2() {
 #endif
 }
 bool SFP_EN = false;
+uint32_t bod_disable_ms = 0;
 void loop() {
   uart.process();
   // wait a bit to enable to SFP module
   if (!SFP_EN && to_ms_since_boot(get_absolute_time()) > 1500) {
     SFP_EN = true;
+    vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 0 ;
+    sleep_ms(1);
+    bod_disable_ms = to_ms_since_boot(get_absolute_time());
     gpio_set_dir(SFP_EN_PIN, GPIO_IN);
     gpio_pull_up(SFP_EN_PIN);
     console_print("SFP Reset");
   }
-  //    console_print("core 1 loop");
+
+  if(bod_disable_ms > 0 && to_ms_since_boot(get_absolute_time()) - bod_disable_ms > 100){
+    bod_disable_ms = 0;
+    vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 1 ;
+  }
+
 }
 
 _Noreturn void core1_entry() {
@@ -435,6 +445,7 @@ void console_print(const char *input, bool new_line) {
 int main() {
   // set_sys_clock_khz(250000, false);
   set_sys_clock_48mhz();
+
 
 #ifndef NDEBUG
   stdio_semihosting_init();

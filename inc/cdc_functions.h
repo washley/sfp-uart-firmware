@@ -128,7 +128,7 @@ private:
                            &cdc_handler::cmd_cycle_sfp, true),
       cdc_function_package("update_fw", "reboots device into msc flash mode",
                            &cdc_handler::cmd_update_fw, true),
-      cdc_function_package("pin_info", "reboots device into msc flash mode",
+      cdc_function_package("pin_info", "outputs current state of SFP pins",
                            &cdc_handler::debug_print_mdio, true),
       //        cdc_function_package(
       //        "save_eeprom","",&cdc_handler::cmd_eeprom_save),
