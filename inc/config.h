@@ -44,7 +44,7 @@ extern "C" {
 #define USBD_CDC_0_EP_IN (0x84 + CFG_TUD_VENDOR)
 #define USBD_CDC_1_EP_IN (0x82 + CFG_TUD_VENDOR)
 
-#define HID_SIZE (32 + 5 + 1)
+#define HID_SIZE (256 + 5 + 1)
 #define BUFFER_SIZE 2000
 #define CDC_BUFFER_SIZE 2560
 #define CDC_USB_BUFFER_SIZE 128
