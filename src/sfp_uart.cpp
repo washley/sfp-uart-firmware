@@ -405,7 +405,7 @@ _Noreturn void core1_entry() {
   cdc.cdc_init();
 
   while (true) {
-    loop();
+    loop2();
   }
 }
 int itf;
@@ -539,7 +539,7 @@ int main() {
     console_print("Media Converter Missing, assuming SFP2");
   }
   while (true) {
-    loop2();
+    loop();
   }
 }
 #pragma clang diagnostic pop

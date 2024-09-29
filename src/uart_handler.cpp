@@ -33,6 +33,9 @@ uart_id_t UART_ID = {.inst = uart1,
                      .con_led_pin = 24};
 
 void update_uart_cfg() {
+  if (UART_DATA.usb_lc.bit_rate ==0) {
+    return;
+  }
   if (UART_DATA.usb_lc.bit_rate != UART_DATA.uart_lc.bit_rate) {
     uart.set_baud(UART_DATA.usb_lc.bit_rate);
     UART_DATA.uart_lc.bit_rate = UART_DATA.usb_lc.bit_rate;

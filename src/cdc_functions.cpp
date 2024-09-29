@@ -435,7 +435,7 @@ void cdc_handler::i2c_helper(bool write) {
     if (request.hid_packet->status == 1) {
       append_string_len(static_cast<char *>(output_string), "Success", 7);
     } else {
-      append_string_len(static_cast<char *>(output_string), "Error", 5);
+      append_string_len(static_cast<char *>(output_string), "Error: Write failed", 5);
     }
   } else {
     total_length = data[2];
@@ -445,7 +445,11 @@ void cdc_handler::i2c_helper(bool write) {
     i2CPacket.length = 1;
     request.hid_packet = &i2CPacket;
     i2c_command(request, 2); // I2C write address so we read the correct section
-
+    if(request.hid_packet->status == 2){
+      append_string_len(static_cast<char *>(output_string), "Error: Read failed",20);
+      cdc_print_to_usb_len(static_cast<char *>(output_string), 128);
+      return;
+    }
     uint8_t buffer_size = HID_SIZE;
     uint16_t requested_length = total_length;
     buffer_size = std::min<int>(requested_length, buffer_size);
@@ -460,6 +464,11 @@ void cdc_handler::i2c_helper(bool write) {
       i2CPacket.status = 1;
       i2CPacket.length = buffer_size;
       i2c_command(request, 2);
+      if(request.hid_packet->status == 2){
+        append_string_len(static_cast<char *>(output_string), "Error: Read failed",18);
+        cdc_print_to_usb_len(static_cast<char *>(output_string), 128);
+        return;
+      }
       char hex[4]; // NOLINT(*-avoid-c-arrays)
       for (int i = 0; i < buffer_size;
            i++) { // NOLINT(*-id-dependent-backward-branch)

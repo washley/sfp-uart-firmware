@@ -249,7 +249,7 @@ bool i2c_command(i2c_request packet_struct, int return_path) {
           packet_struct.hid_packet->status = out.status;
           memcpy(static_cast<uint8_t *>(packet_struct.hid_packet->buffer),
                  static_cast<uint8_t *>(i2c_buffer.data()), HID_SIZE);
-          debug_i2c_command(&out);
+          debug_i2c_command(packet_struct.hid_packet);
         }
       }
       return true;
