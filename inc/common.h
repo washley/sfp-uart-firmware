@@ -54,6 +54,8 @@ void console_print(const char *inputl, bool newline = true);
 void debug_print([[maybe_unused]] const char *request,
                  [[maybe_unused]] bool new_line = true);
 void set_rtl_speed();
+void set_sfp_enable_ms();
+void disable_sfp();
 
 #endif // PICO_SFP_UART_COMMON_H
 

@@ -28,6 +28,8 @@ extern "C" {
 #include "tusb.h"
 }
 
+static  array<char, 5> clear = {0x1b, 0x5b, 0x32, 0x4a, 0};
+
 class PD_UFP_c PD_UFP;
 class cdc_handler cdc;
 
@@ -41,13 +43,39 @@ PIO_Uart uart;
 
 bool core1 = false;
 bool has_rtl = false;
+int con = 0;
+
+// part of RTL state machine, holds whenever checks should be made and current state
+uint32_t lastCheckMs = 0;
+uint32_t lastStateCheckMs = 0;
+uint32_t next_check = 100;
+uint8_t rtl_state = 0;
+uint8_t rtl_serdes_mode = 2;
+uint32_t sfp_reset_ms = 200;
+uint32_t loop_count;
+
+enum RTL_STATE_MACHINE { // NOLINT(*-enum-size)
+  RTL_MODE_RESET = 0,
+  RTL_MODE_SETTINGS = 1,
+  RTL_MODE_LINK = 2,
+  RTL_MODE_ACTIVE = 3
+};
+
+uint8_t sfp_state= 0;
+enum SFP_STATE_MACHINE { // NOLINT(*-enum-size)
+  SFP_DISABLE = 0,
+  SFP_BOD_DISABLE = 1,
+  SFP_ENABLE = 2,
+  SFP_BOD_ENABLE = 3
+};
 
 #ifndef NDEBUG
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-function-cognitive-complexity"
 void debug_print_mdio() {
-  static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0};
-  console_print(clear);
+  console_print(clear.data());
   if (has_rtl) {
-    uint rtl8221b_addr = 0;
+    uint const rtl8221b_addr = 0;
     char stor[15];
     uint16_t val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
     debug_print("Link(0x697A.15):", false);
@@ -183,9 +211,6 @@ void debug_print_mdio() {
 }
 #endif
 
-extern char g_PIOStateBuffer;
-uint8_t rtl_serdes_mode = 2;
-int con = 0;
 
 void set_rtl_speed() {
   auto eeprom_reg = speed_reg(eeprom_c::read(0));
@@ -242,18 +267,6 @@ void set_rtl_speed() {
                      (val & 0b011111111111111) + (1 << 15));
 }
 
-uint32_t lastCheckMs = 0;
-uint32_t lastStateCheckMs = 0;
-uint32_t next_check = 100;
-uint8_t rtl_state = 0;
-enum RTL_STATE_MACHINE { // NOLINT(*-enum-size)
-  RTL_MODE_RESET = 0,
-  RTL_MODE_SETTINGS = 1,
-  RTL_MODE_LINK = 2,
-  RTL_MODE_ACTIVE = 3,
-  RTL_MODE_DEAD = 4
-};
-bool RTL_LINK = false;
 
 // This function resets the PHY until it gets a lock, no idea why I need todo
 // this.
@@ -267,21 +280,25 @@ void handle_rtl_reset() {
   if (msSinceBoot - lastStateCheckMs > next_check) {
     bool update_check = false;
     switch (rtl_state) {
-    case 0:
-      //      console_print("RTL Reset High");
-      //      sprintf(str, "%lu", msSinceBoot);
-      //      console_print(str);
-      //      console_print("\r\n");
-      gpio_put(PHY_RST_PIN, true);
-      rtl_state = RTL_MODE_SETTINGS;
-      lastStateCheckMs = 50;
-      update_check = true;
-      break;
+      case 0:
+#ifndef NDEBUG
+        console_print("RTL Reset High");
+        sprintf(str, "%lu", msSinceBoot);
+        console_print(str);
+        console_print("\r\n");
+#endif
+        gpio_put(PHY_RST_PIN, true);
+        rtl_state = RTL_MODE_SETTINGS;
+        lastStateCheckMs = 50;
+        update_check = true;
+        break;
     case 1:
-      //      console_print("RTL Settings set");
-      //      sprintf(str, "%lu", msSinceBoot);
-      //      console_print(str);
-      //      console_print("\r\n");
+#ifndef NDEBUG
+      console_print("RTL Settings set");
+      sprintf(str, "%lu", msSinceBoot);
+      console_print(str);
+      console_print("\r\n");
+#endif
       set_rtl_speed();
       // Set RTL LED Config
       rtl8221b_write_reg(0, 31, 0xD032,
@@ -297,10 +314,12 @@ void handle_rtl_reset() {
     case 2:
       val = rtl8221b_read_reg(0, 30, 0x758D);
       if ((val & 0b0000000000000100) != 0) {
-        //        console_print("Link Active");
-        //        sprintf(str, "%lu", msSinceBoot);
-        //        console_print(str);
-        //        console_print("\r\n");
+#ifndef NDEBUG
+        console_print("Link Active");
+        sprintf(str, "%lu", msSinceBoot);
+        console_print(str);
+        console_print("\r\n");
+#endif
         gpio_put(RTL_LINK_PIN, true);
         rtl_state = RTL_MODE_ACTIVE;
         update_check = true;
@@ -309,10 +328,12 @@ void handle_rtl_reset() {
     case 3:
       val = rtl8221b_read_reg(0, 30, 0x758D);
       if ((val & 0b0000000000000100) == 0) {
-        //        console_print("Link Inactive");
-        //        sprintf(str, "%lu", msSinceBoot);
-        //        console_print(str);
-        //        console_print("\r\n");
+#ifndef NDEBUG
+        console_print("Link Inactive");
+        sprintf(str, "%lu", msSinceBoot);
+        console_print(str);
+        console_print("\r\n");
+#endif
         gpio_put(RTL_LINK_PIN, false);
         rtl_state = RTL_MODE_LINK;
         update_check = true;
@@ -329,10 +350,12 @@ void handle_rtl_reset() {
   if (msSinceBoot - lastCheckMs > 9000) {
     lastCheckMs = to_ms_since_boot(get_absolute_time());
     if (rtl_state != RTL_MODE_ACTIVE) {
-      //      console_print("RTL Reset Low");
-      //      sprintf(str, "%lu", msSinceBoot);
-      //      console_print(str);
-      //      console_print("\r\n");
+#ifndef NDEBUG
+      console_print("RTL Reset Low");
+      sprintf(str, "%lu", msSinceBoot);
+      console_print(str);
+      console_print("\r\n");
+#endif
       // sets speed to last speed
       gpio_put(RTL_LINK_PIN, false);
       gpio_put(PHY_RST_PIN, false);
@@ -341,60 +364,89 @@ void handle_rtl_reset() {
     }
   }
 }
-uint32_t loop_count;
+
+// function to disable the SFP power
+void disable_sfp(){
+  gpio_disable_pulls(SFP_EN_PIN);
+  gpio_set_dir(SFP_EN_PIN, GPIO_OUT);
+  gpio_put(SFP_EN_PIN, false);
+  sfp_state = SFP_DISABLE;
+}
+
+// function that allows other sections to start a SFP enable sequence
+void set_sfp_enable_ms(){
+  sfp_reset_ms = to_ms_since_boot(get_absolute_time());
+}
+
+// handles the states required to reset the SFP port
+// First disables Brownout and then waits for a time and enables the
+
+void handle_sfp_reset(){
+    if(sfp_state == SFP_DISABLE && sfp_reset_ms > 0 && to_ms_since_boot(get_absolute_time())-sfp_reset_ms > 10){
+      vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 0;
+      sfp_state = SFP_BOD_DISABLE;
+    }
+    if(sfp_state == SFP_BOD_DISABLE && sfp_reset_ms > 0 && to_ms_since_boot(get_absolute_time())-sfp_reset_ms > 50){
+      gpio_set_dir(SFP_EN_PIN, GPIO_IN);
+      gpio_pull_up(SFP_EN_PIN);
+      console_print("SFP Enabled");
+      sfp_state = SFP_ENABLE;
+    }
+    if(sfp_state == SFP_ENABLE && sfp_reset_ms > 0 && to_ms_since_boot(get_absolute_time())-sfp_reset_ms > 100){
+      vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 1;
+      sfp_reset_ms = 0;
+      sfp_state = SFP_BOD_ENABLE;
+      set_sys_clock_48mhz();
+    }
+
+}
+
+
 void loop2() {
-  // debug_print("core 2 Started");
-  tud_task();
+  tud_task(); // all USB on core 2
   PD_UFP.run(); // Power Delivery on Core 2
   if (tud_cdc_n_connected(1)) {
+    if(con == 0){
+      debug_print("CDC Console Connected");
+//      cdc.cdc_print_to_usb(clear.data());
+//      cdc.cdc_print_to_usb(">");
+    }
     con = 1;
     cdc.usb_cdc_console_process();
   } else {
-    con = 0;
-  }
-  handle_rtl_reset();
-  if (static_cast<int>(gpio_get_out_level(UART_ID.con_led_pin)) != con) {
-    gpio_put(UART_ID.con_led_pin, con != 0);
-    if (con != 0) {
-      debug_print("CDC Console Connected");
-      //            static char clear[5] = {0x1b,0x5b,0x32,0x4a,0};
-      //            cdc_print_to_usb(clear);
-      //            cdc_print_to_usb(">");
-    } else {
+    if(con == 1){
       debug_print("CDC Console Disconnected");
     }
+    con = 0;
   }
+
+  //set console access led
+  if (static_cast<int>(gpio_get_out_level(UART_ID.con_led_pin)) != con){
+    gpio_put(UART_ID.con_led_pin, con != 0);
+  }
+
+  //state machine that handles resetting the RTL8221b
+  handle_rtl_reset();
+
+  //state machine that handles resetting the SFP module
+  handle_sfp_reset();
+
 #ifndef NDEBUG
   loop_count++;
   if (loop_count >= INT32_MAX - 2) {
     loop_count = 0;
   }
-  if (loop_count % 45000 == 0) {
+  if (loop_count % 4500 == 0) {
     debug_print_mdio();
     debug_print("");
   }
 #endif
 }
-bool SFP_EN = false;
-uint32_t bod_disable_ms = 0;
+
+
 void loop() {
+  //core 1 only handles uart from sfp
   uart.process();
-  // wait a bit to enable to SFP module
-  if (!SFP_EN && to_ms_since_boot(get_absolute_time()) > 1500) {
-    SFP_EN = true;
-    vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 0 ;
-    sleep_ms(1);
-    bod_disable_ms = to_ms_since_boot(get_absolute_time());
-    gpio_set_dir(SFP_EN_PIN, GPIO_IN);
-    gpio_pull_up(SFP_EN_PIN);
-    console_print("SFP Reset");
-  }
-
-  if(bod_disable_ms > 0 && to_ms_since_boot(get_absolute_time()) - bod_disable_ms > 100){
-    bod_disable_ms = 0;
-    vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 1 ;
-  }
-
 }
 
 _Noreturn void core1_entry() {
@@ -405,10 +457,10 @@ _Noreturn void core1_entry() {
   cdc.cdc_init();
 
   while (true) {
-    loop2();
+    loop();
   }
 }
-int itf;
+
 #ifdef NDEBUG
 void debug_print([[maybe_unused]] const char *request,
                  [[maybe_unused]] bool new_line) {}
@@ -444,16 +496,21 @@ void console_print(const char *input, bool new_line) {
 #pragma ide diagnostic ignored "EndlessLoop"
 int main() {
   // set_sys_clock_khz(250000, false);
+  // set system clock to 48mhz
   set_sys_clock_48mhz();
 
-
 #ifndef NDEBUG
+  // if debug enable semihosting
   stdio_semihosting_init();
 #endif
+
+  // setup pins for debug UART on debug connector
   gpio_init(HW_UART_RX);
   gpio_init(HW_UART_TX);
   gpio_set_function(HW_UART_RX, GPIO_FUNC_UART);
   gpio_set_function(HW_UART_TX, GPIO_FUNC_UART);
+
+
   // Set up our UART with the required speed.
   uart_init(uart0, 115200);
   // Clear the screen with
@@ -461,22 +518,22 @@ int main() {
   // [       the ASCII left square brace character, value 0x5B.
   // 2       the ASCII character for numeral 2, value 0x32.
   // J       the ASCII character for the letter J, value 0x4A.
-  static char clear[5] = {0x1b, 0x5b, 0x32, 0x4a, 0}; // NOLINT(*-avoid-c-arrays)
-  console_print(static_cast<char *>(clear));
+  console_print(clear.data());
   console_print("Initializing");
-  // link LEDs
+
+  // link LED
   gpio_init(RTL_LINK_PIN);
   gpio_set_dir(RTL_LINK_PIN, GPIO_OUT);
   gpio_pull_down(RTL_LINK_PIN);
 
-  //    //SFP Pwr Control
+  // SFP Pwr Control pin setup.
   gpio_init(SFP_EN_PIN);
   gpio_set_drive_strength(SFP_EN_PIN, GPIO_DRIVE_STRENGTH_8MA);
   gpio_disable_pulls(SFP_EN_PIN);
   gpio_set_dir(SFP_EN_PIN, GPIO_OUT);
   gpio_put(SFP_EN_PIN, false);
 
-  // Initiate I2c for screen and USB power delivery
+  // Initiate I2c for screen, USB power delivery, and eeprom
   gpio_init(PD_I2C_SDA);
   gpio_set_function(PD_I2C_SDA, GPIO_FUNC_I2C);
   gpio_pull_up(PD_I2C_SDA);
@@ -485,7 +542,10 @@ int main() {
   gpio_set_function(PD_I2C_SCL, GPIO_FUNC_I2C);
   gpio_pull_up(PD_I2C_SCL);
 
+  // set accessory i2c to 10mhz
   i2c_init(PD_I2C_INST, 100000);
+
+  // initialize power delivery, accept any power up to 20v
   PD_UFP.init(PD_POWER_OPTION_MAX_20V);
   PD_UFP.set_output(1);
 
@@ -495,6 +555,7 @@ int main() {
   auto eeprom_inst = eeprom_c();
   eeprom_ptr = &eeprom_inst;
 
+  // setup i2c for sfp
   gpio_init(SFP_I2C_SDA);
   gpio_set_function(SFP_I2C_SDA, GPIO_FUNC_I2C);
   gpio_pull_up(SFP_I2C_SDA);
@@ -507,28 +568,36 @@ int main() {
 
   console_print("SFP I2C Started");
 
-  // Initialize MDIO Pins for communication with
+  // Initialize MDIO Pins for communication with rtl8221b
   gpio_init(MDIO_PIN);
   gpio_init(MDC_PIN);
 
   gpio_set_dir(MDIO_PIN, GPIO_OUT);
   gpio_set_dir(MDC_PIN, GPIO_OUT);
 
+  //initalize rtl reset pin as well, default to on
   gpio_init(PHY_RST_PIN);
   gpio_set_dir(PHY_RST_PIN, GPIO_OUT);
-  console_print("MDIO Started");
   gpio_put(PHY_RST_PIN, true);
 
+  console_print("MDIO Started");
+
+  // setup default state for sfp pins
   uart.set_gpio_state();
   console_print("SFP Pins Set");
+
+
   uart.init();
   console_print("Uart Initialized");
-  // Reset second core to prevent lockup in debug. And wait
+
+
+  // Reset second core to prevent lockup in debug. And wait a bit
   multicore_reset_core1();
   sleep_ms(5);
-  gpio_put(PHY_RST_PIN, true);
   multicore_launch_core1(core1_entry);
-  sleep_ms(5);
+  sleep_ms(15);
+
+
   // check if the media converter responds
   if (rtl8221b_read_reg(0, 1, 0x003) != 0) {
     cdc.set_has_rtl(true);
@@ -539,7 +608,7 @@ int main() {
     console_print("Media Converter Missing, assuming SFP2");
   }
   while (true) {
-    loop();
+    loop2();
   }
 }
 #pragma clang diagnostic pop
