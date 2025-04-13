@@ -26,9 +26,19 @@
 #include "uart_handler.h"
 extern "C" {
 #include "tusb.h"
+#ifdef DEEP_DEBUG
+#include "m0FaultDispatch.h"
+#endif
 }
 
-static  array<char, 5> clear = {0x1b, 0x5b, 0x32, 0x4a, 0};
+#include <cstdio>
+#include <hardware/clocks.h>
+
+#ifdef DEEP_DEBUG
+#include <hardware/exception.h>
+#endif
+
+static  array<char, 5> clear = {0x1b, 0x5b, 0x32, 0x4a, 0}; // NOLINT(*-use-anonymous-namespace)
 
 class PD_UFP_c PD_UFP;
 class cdc_handler cdc;
@@ -43,11 +53,33 @@ PIO_Uart uart;
 
 bool core1 = false;
 bool has_rtl = false;
-int con = 0;
+uint8_t cdc_con = 0;
+struct led_container{
+    bool led_state{};
+    bool led_active{};
+    bool function_state{};
+    uint16_t led_pin{};
+    uint32_t time_since_flip=0;
+    uint32_t flips =0 ;
+}__attribute__((aligned(16))) __attribute__((packed));
+
+std::array<led_container,2> config_leds = {{
+    { .led_state = false,
+      .led_active = true,
+      .function_state = false,
+      .led_pin=UART_CON_PIN
+    },
+    { .led_state = false,
+      .led_active = true,
+      .function_state = false,
+      .led_pin=RTL_LINK_PIN
+    },
+}};
 
 // part of RTL state machine, holds whenever checks should be made and current state
 uint32_t lastCheckMs = 0;
 uint32_t lastStateCheckMs = 0;
+uint32_t send_welcome_ms = 0;
 uint32_t next_check = 100;
 uint8_t rtl_state = 0;
 uint8_t rtl_serdes_mode = 2;
@@ -239,6 +271,7 @@ void set_rtl_speed() {
     break;
   }
   rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f11, 0x8020);
+
   // update compatibility value
   val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x75B5);
   rtl8221b_write_reg(rtl8221b_addr, 30, 0x75B5,
@@ -250,24 +283,108 @@ void set_rtl_speed() {
     val = (val & 0b1100111111111100) + speed1 + speed2;
     rtl8221b_write_reg(rtl8221b_addr, 30, 0x7852, val);
   }
-  // cycle ETH link check
-  // Disable PCS LBK
-  val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA400);
-  rtl8221b_write_reg(rtl8221b_addr, 31, 0xA400,
-                     (val & 0b1011111111111111) | (1 << 14));
-  while ((rtl8221b_read_reg(rtl8221b_addr, 31, 0xA434) & 0x4) == 0) {
-    sleep_ms(1);
-  }
-  // enable PCS LBK
-  val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA400);
-  rtl8221b_write_reg(rtl8221b_addr, 31, 0xA400, (val & 0b1011111111111111));
-  // Force ethernet up
-  val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
-  rtl8221b_write_reg(rtl8221b_addr, 30, 0x697A,
-                     (val & 0b011111111111111) + (1 << 15));
+  cycle_rtl_pcs_lbk();
+
+}
+
+void cycle_rtl_pcs_lbk(){
+    uint const rtl8221b_addr = 0;
+    // cycle ETH link check
+    // Disable PCS LBK
+    uint16_t val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA400);
+    rtl8221b_write_reg(rtl8221b_addr, 31, 0xA400,
+                       (val & 0b1011111111111111) | (1 << 14));
+    while ((rtl8221b_read_reg(rtl8221b_addr, 31, 0xA434) & 0x4) == 0) {
+        busy_wait_ms(1);
+    }
+    // enable PCS LBK
+    val = rtl8221b_read_reg(rtl8221b_addr, 31, 0xA400);
+    rtl8221b_write_reg(rtl8221b_addr, 31, 0xA400, (val & 0b1011111111111111));
+
+    // Force ethernet up
+    val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
+    rtl8221b_write_reg(rtl8221b_addr, 30, 0x697A,
+                       (val & 0b011111111111111) + (1 << 15));
+}
+
+// disconnect LED from main function and set state to given state
+void set_led(uint8_t led,bool state){
+    if(led > config_leds.size()){
+        return;
+    }
+    led_container* current_led = &config_leds.at(led-1);
+    current_led->led_active = false;
+    current_led->led_state = state;
+}
+
+// will reconnect LED to its main function
+void reset_led(uint16_t led){
+    if(led > config_leds.size()){
+        return;
+    }
+    led_container* current_led = &config_leds.at(led-1);
+    current_led->led_active = true;
+}
+
+//will turn on led 1 or 2 directly and disconnect the main function
+void set_led_on(uint16_t led){
+    set_led(led,true);
+}
+
+//will turn on led 1 or 2 directly and disconnect the main function
+void set_led_off(uint16_t led) {
+    set_led(led,false);
+}
+//will toggle led 1 or 2 directly and disconnect the main function
+void toggle_led(uint16_t led) {
+    led_container* current_led = &config_leds.at(led-1);
+    set_led(led,!current_led->led_state);
+}
+
+//will toggle led 1 or 2 directly and disconnect the main function
+void flash_led(uint16_t led) {
+    led_container* current_led = &config_leds.at(led-1);
+    current_led->flips=10;
+    current_led->time_since_flip= to_ms_since_boot(get_absolute_time());
+    toggle_led(led);
 }
 
 
+void set_link_led(){
+    led_container* current_led = &config_leds.at(1);
+    current_led->function_state=true;
+}
+
+void set_cdc_led(){
+    led_container* current_led = &config_leds.at(0);
+    current_led->function_state=true;
+}
+
+void clear_link_led(){
+    led_container* current_led = &config_leds.at(1);
+    current_led->function_state=false;
+}
+
+void clear_cdc_led(){
+    led_container* current_led = &config_leds.at(0);
+    current_led->function_state=false;
+}
+
+[[maybe_unused]] void toggle_link_led(){
+    led_container* current_led = &config_leds.at(1);
+    current_led->function_state=!current_led->function_state;
+}
+
+[[maybe_unused]] void toggle_cdc_led(){
+    led_container* current_led = &config_leds.at(0);
+    current_led->function_state=!current_led->function_state;
+}
+
+
+
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "cppcoreguidelines-pro-type-vararg"
+#pragma ide diagnostic ignored "cert-err33-c"
 // This function resets the PHY until it gets a lock, no idea why I need todo
 // this.
 void handle_rtl_reset() {
@@ -283,8 +400,8 @@ void handle_rtl_reset() {
       case 0:
 #ifndef NDEBUG
         console_print("RTL Reset High");
-        sprintf(str, "%lu", msSinceBoot);
-        console_print(str);
+        snprintf(reinterpret_cast<char*>(str),10, "%lu", msSinceBoot);
+        console_print(reinterpret_cast<char*>(str));
         console_print("\r\n");
 #endif
         gpio_put(PHY_RST_PIN, true);
@@ -295,8 +412,8 @@ void handle_rtl_reset() {
     case 1:
 #ifndef NDEBUG
       console_print("RTL Settings set");
-      sprintf(str, "%lu", msSinceBoot);
-      console_print(str);
+      snprintf(reinterpret_cast<char*>(str),10, "%lu", msSinceBoot);
+      console_print(reinterpret_cast<char*>(str));
       console_print("\r\n");
 #endif
       set_rtl_speed();
@@ -316,11 +433,11 @@ void handle_rtl_reset() {
       if ((val & 0b0000000000000100) != 0) {
 #ifndef NDEBUG
         console_print("Link Active");
-        sprintf(str, "%lu", msSinceBoot);
-        console_print(str);
+          snprintf(reinterpret_cast<char*>(str),10, "%lu", msSinceBoot);
+        console_print(reinterpret_cast<char*>(str));
         console_print("\r\n");
 #endif
-        gpio_put(RTL_LINK_PIN, true);
+        set_link_led();
         rtl_state = RTL_MODE_ACTIVE;
         update_check = true;
       }
@@ -330,11 +447,11 @@ void handle_rtl_reset() {
       if ((val & 0b0000000000000100) == 0) {
 #ifndef NDEBUG
         console_print("Link Inactive");
-        sprintf(str, "%lu", msSinceBoot);
-        console_print(str);
+        snprintf(reinterpret_cast<char*>(str),10, "%lu", msSinceBoot);
+        console_print(reinterpret_cast<char*>(str));
         console_print("\r\n");
 #endif
-        gpio_put(RTL_LINK_PIN, false);
+        clear_link_led();
         rtl_state = RTL_MODE_LINK;
         update_check = true;
       }
@@ -347,23 +464,32 @@ void handle_rtl_reset() {
       lastCheckMs = msSinceBoot;
     }
   }
-  if (msSinceBoot - lastCheckMs > 9000) {
+  if (msSinceBoot - lastCheckMs > 15000) {
     lastCheckMs = to_ms_since_boot(get_absolute_time());
     if (rtl_state != RTL_MODE_ACTIVE) {
+//#ifndef NDEBUG
+//        console_print("Cycling PCS LBK");
+//        snprintf(reinterpret_cast<char*>(str),10, "%lu", msSinceBoot);
+//        console_print(reinterpret_cast<char*>(str));
+//        console_print("\r\n");
+//#endif
+//        cycle_rtl_pcs_lbk();
+//        lastCheckMs = msSinceBoot;
 #ifndef NDEBUG
-      console_print("RTL Reset Low");
-      sprintf(str, "%lu", msSinceBoot);
-      console_print(str);
-      console_print("\r\n");
+        console_print("RTL Reset Low");
+        snprintf(reinterpret_cast<char*>(str),10, "%lu", msSinceBoot);
+        console_print(reinterpret_cast<char*>(str));
+        console_print("\r\n");
 #endif
-      // sets speed to last speed
-      gpio_put(RTL_LINK_PIN, false);
-      gpio_put(PHY_RST_PIN, false);
-      rtl_state = RTL_MODE_RESET;
-      lastStateCheckMs = msSinceBoot;
+        // sets speed to last speed
+        gpio_put(RTL_LINK_PIN, false);
+        gpio_put(PHY_RST_PIN, false);
+        rtl_state = RTL_MODE_RESET;
+        lastStateCheckMs = msSinceBoot;
     }
   }
 }
+#pragma clang diagnostic pop
 
 // function to disable the SFP power
 void disable_sfp(){
@@ -401,28 +527,41 @@ void handle_sfp_reset(){
 
 }
 
+void handle_welcome_message(){
+    if(send_welcome_ms > 0 && cdc_con == 1 && send_welcome_ms < to_ms_since_boot(get_absolute_time())) {
+        cdc.cdc_print_to_usb(clear.data());
+        cdc.cdc_print_to_usb("Media Buddy Command Console\r\n");
+        cdc.cmd_version();
+        cdc.cdc_print_to_usb("\r\n");
+        cdc.cdc_print_to_usb(">");
+        send_welcome_ms = 0;
+    }
+}
+
 
 void loop2() {
   tud_task(); // all USB on core 2
   PD_UFP.run(); // Power Delivery on Core 2
+
   if (tud_cdc_n_connected(1)) {
-    if(con == 0){
+    cdc_con = 1;
+    if(cdc_con == 1 && cdc_con != config_leds.at(0).function_state){
       debug_print("CDC Console Connected");
-//      cdc.cdc_print_to_usb(clear.data());
-//      cdc.cdc_print_to_usb(">");
+      send_welcome_ms = to_ms_since_boot(get_absolute_time()) + 15;
     }
-    con = 1;
     cdc.usb_cdc_console_process();
   } else {
-    if(con == 1){
+    if(cdc_con == 0 && cdc_con != config_leds.at(0).function_state){
       debug_print("CDC Console Disconnected");
     }
-    con = 0;
+    cdc_con = 0;
   }
 
   //set console access led
-  if (static_cast<int>(gpio_get_out_level(UART_ID.con_led_pin)) != con){
-    gpio_put(UART_ID.con_led_pin, con != 0);
+  if(cdc_con == 1){
+      set_cdc_led();
+  }else{
+      clear_cdc_led();
   }
 
   //state machine that handles resetting the RTL8221b
@@ -430,6 +569,8 @@ void loop2() {
 
   //state machine that handles resetting the SFP module
   handle_sfp_reset();
+
+  handle_welcome_message();
 
 #ifndef NDEBUG
   loop_count++;
@@ -447,9 +588,59 @@ void loop2() {
 void loop() {
   //core 1 only handles uart from sfp
   uart.process();
+
+  //loop through our LEDs and set state if needed
+  uint32_t current_time = to_ms_since_boot(get_absolute_time());
+  std::for_each(config_leds.begin(), config_leds.end(), [&current_time](auto &current_led){
+        bool led_state = current_led.function_state;
+
+        // if we are not on main function led_state is based off led_state not function_state
+        if(!current_led.led_active ) {
+            led_state = current_led.led_state;
+        }
+
+        //if we have flips and have not flipped recently then flip and set state
+        if(current_led.flips > 0 && (current_time - current_led.time_since_flip > 500)){
+            current_led.time_since_flip = current_time;
+
+            //if flips is greater than 1 reduce it, should always be possible here
+            if (current_led.flips > 0) {
+                current_led.flips--;
+            }
+            if (current_led.flips == 0) {
+                current_led.led_active = true;
+            }
+
+            //if we somehow got greater than 100 then set it to zero, something went very wrong
+            if (current_led.flips > 100) {
+                current_led.flips = 0;
+            }
+
+            //change led states and update state in reference
+            led_state = !led_state;
+            current_led.led_state = led_state;
+        }
+
+        if(gpio_get(current_led.led_pin) != led_state){
+            gpio_put(current_led.led_pin,led_state);
+        }
+    });
 }
 
+#ifdef DEEP_DEBUG
+extern "C" {
+    void set_fault(void){
+        extern void __attribute__((used, naked)) HardFault_Handler(void);
+        exception_set_exclusive_handler(HARDFAULT_EXCEPTION, HardFault_Handler ) ;
+    }
+}
+
+
+#endif
 _Noreturn void core1_entry() {
+#ifdef DEEP_DEBUG
+    set_fault();
+#endif
   tusb_init();
   debug_print("core2");
   core1 = true;
@@ -465,13 +656,9 @@ _Noreturn void core1_entry() {
 void debug_print([[maybe_unused]] const char *request,
                  [[maybe_unused]] bool new_line) {}
 #else
-#if true
 void debug_print(const char *input, bool new_line) {
   console_print(input, new_line);
 }
-#else
-void debug_print(const char *request) {}
-#endif
 #endif
 void console_print(const char *input, bool new_line) {
   // if the console has been started, print there too
@@ -492,12 +679,17 @@ void console_print(const char *input, bool new_line) {
   }
 }
 
+
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "EndlessLoop"
 int main() {
   // set_sys_clock_khz(250000, false);
   // set system clock to 48mhz
   set_sys_clock_48mhz();
+
+#ifdef DEEP_DEBUG
+  set_fault();
+#endif
 
 #ifndef NDEBUG
   // if debug enable semihosting
@@ -593,18 +785,18 @@ int main() {
 
   // Reset second core to prevent lockup in debug. And wait a bit
   multicore_reset_core1();
-  sleep_ms(5);
+  busy_wait_ms(5);
   multicore_launch_core1(core1_entry);
-  sleep_ms(15);
+    busy_wait_ms(15);
 
 
   // check if the media converter responds
   if (rtl8221b_read_reg(0, 1, 0x003) != 0) {
-    cdc.set_has_rtl(true);
+    cdc.set_board_type(board_type::sfp_buddy);
     has_rtl = true;
     console_print("Media Converter Found");
   } else {
-    cdc.set_has_rtl(false);
+      cdc.set_board_type(board_type::sfp2);
     console_print("Media Converter Missing, assuming SFP2");
   }
   while (true) {

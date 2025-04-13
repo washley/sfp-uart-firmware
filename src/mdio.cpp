@@ -9,7 +9,7 @@
 #include "config.h"
 #include "pico/stdlib.h"
 uint rtl8221b_mdio_clock(bool read, uint bit) {
-  sleep_us(1);
+  busy_wait_us(1);
   gpio_put(MDC_PIN, false);
   if (!read) {
     if (bit != 0) {
@@ -19,7 +19,7 @@ uint rtl8221b_mdio_clock(bool read, uint bit) {
       gpio_put(MDIO_PIN, false);
     }
   }
-  sleep_us(1);
+  busy_wait_us(1);
   gpio_put(MDC_PIN, true);
   asm("nop"); // NOLINT(*-no-assembler)
   if (read) {
@@ -137,7 +137,7 @@ void rtl8221b_write_mdio(uint addr, uint st, uint op, uint reg, uint val) {
   for (int i = 0; i < 40; i++) {
     rtl8221b_mdio_clock(false, 1);
   }
-  sleep_us(1);
+  busy_wait_us(1);
   gpio_put(MDC_PIN, false);
 }
 #pragma clang diagnostic pop

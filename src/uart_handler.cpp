@@ -16,6 +16,8 @@
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/structs/clocks.h"
+#include "hardware/pio.h"
+#include "hardware/pio_instructions.h"
 #include "uart_rx.pio.h"
 #include "uart_tx.pio.h"
 #include <algorithm>
@@ -30,7 +32,7 @@ uart_id_t UART_ID = {.inst = uart1,
                      .irq = UART1_IRQ,
                      .tx_pin = 21,
                      .rx_pin = 20,
-                     .con_led_pin = 24};
+                     .con_led_pin = UART_CON_PIN};
 
 void update_uart_cfg() {
   if (UART_DATA.usb_lc.bit_rate ==0) {
@@ -52,19 +54,18 @@ void update_uart_cfg() {
 
 void dma_irq_fn() { uart.dma_irq(); }
 
-static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin) {
-  check_pio_param(pio);
-  check_sm_param(sm);
-  valid_params_if(PIO, pin < 32);
-
-  pio->sm[sm].execctrl =
-      (pio->sm[sm].execctrl & ~PIO_SM0_EXECCTRL_JMP_PIN_BITS) |
-      (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
-}
+//static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin) {
+//  check_pio_param(pio);
+//  check_sm_param(sm);
+//  valid_params_if(PIO, pin < 32);
+//
+//  pio->sm[sm].execctrl =
+//      (pio->sm[sm].execctrl & ~PIO_SM0_EXECCTRL_JMP_PIN_BITS) |
+//      (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
+//}
 
 PIO_Uart::PIO_Uart() : rx_pin(7), tx_pin(0), baud(115200) {}
 void PIO_Uart::print_pin_state() {
-  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
   char out[25];
   for (auto &i : gpio_translation) {
     sprintf(static_cast<char *>(out), "%s(%d) ", static_cast<char *>(i.name),
@@ -73,7 +74,7 @@ void PIO_Uart::print_pin_state() {
   }
   console_print("");
   // console_print("   ", false);
-  for (int i = 0; i < pin_array_size; i++) {
+  for (int i = 0; i < PIN_ARRAY_SIZE; i++) {
     sprintf(static_cast<char *>(out), "%b ",
             static_cast<int>(gpio_get(default_pin_states[i].pin)));
     for (int x = 0;

@@ -5,6 +5,6 @@
 #ifndef PICO_SFP_UART_VERSION_H
 #define PICO_SFP_UART_VERSION_H
 #define MAJOR_VERSION "1"
-#define MINOR_VERSION "4"
+#define MINOR_VERSION "5"
 #define BUILD_VERSION "dev"
 #endif // PICO_SFP_UART_VERSION_H

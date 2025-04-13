@@ -305,7 +305,7 @@ void PD_UFP_core_c::status_power_ready(status_power_t status, uint16_t voltage,
 
 uint8_t PD_UFP_core_c::clock_prescaler = 1;
 
-void PD_UFP_core_c::delay_ms(uint16_t ms) { sleep_ms(ms); }
+void PD_UFP_core_c::delay_ms(uint16_t ms) { busy_wait_ms(ms); }
 
 uint16_t PD_UFP_core_c::clock_ms() {
   return to_ms_since_boot(get_absolute_time());

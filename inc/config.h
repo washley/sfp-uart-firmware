@@ -11,7 +11,7 @@ extern "C" {
 #ifdef __cplusplus
 }
 #endif
-#include "pico-sdk/src/rp2_common/pico_multicore/include/pico/multicore.h"
+#include "pico/multicore.h"
 
 #define PD_I2C_INST i2c1
 #define PD_I2C_SDA 22
@@ -21,6 +21,7 @@ extern "C" {
 #define HW_UART_RX 29
 
 #define RTL_LINK_PIN 25
+#define UART_CON_PIN 24
 
 #define SFP_EN_PIN 8
 
@@ -44,7 +45,7 @@ extern "C" {
 #define USBD_CDC_0_EP_IN (0x84 + CFG_TUD_VENDOR)
 #define USBD_CDC_1_EP_IN (0x82 + CFG_TUD_VENDOR)
 
-#define HID_SIZE (256 + 5 + 1)
+#define HID_SIZE (249 + 5 + 1)
 #define BUFFER_SIZE 2000
 #define CDC_BUFFER_SIZE 2560
 #define CDC_USB_BUFFER_SIZE 128

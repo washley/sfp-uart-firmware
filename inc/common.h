@@ -56,6 +56,28 @@ void debug_print([[maybe_unused]] const char *request,
 void set_rtl_speed();
 void set_sfp_enable_ms();
 void disable_sfp();
+void cycle_rtl_pcs_lbk();
+void debug_print_exception(uint exc_return, uint ipsr, const struct sw_saved_regs_t* sw_saved_regs);
+// disconnect LED from main function and set state to given state
+void set_led(uint8_t led,bool state);
+// will reconnect LED to its main function
+void reset_led(uint16_t led);
+//will turn on led 1 or 2 directly and disconnect the main function
+void set_led_on(uint16_t led);
+//will turn on led 1 or 2 directly and disconnect the main function
+void set_led_off(uint16_t led);
+//will toggle led 1 or 2 directly and disconnect the main function
+void toggle_led(uint16_t led);
+void flash_led(uint16_t led);
+void set_link_led();
+void set_cdc_led();
+void clear_link_led();
+void clear_cdc_led();
+
+[[maybe_unused]] void toggle_link_led();
+
+[[maybe_unused]] void toggle_cdc_led();
+
 
 #endif // PICO_SFP_UART_COMMON_H
 
