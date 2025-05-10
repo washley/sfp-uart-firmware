@@ -782,7 +782,6 @@ int main() {
   uart.init();
   console_print("Uart Initialized");
 
-
   // Reset second core to prevent lockup in debug. And wait a bit
   multicore_reset_core1();
   busy_wait_ms(5);
@@ -799,6 +798,8 @@ int main() {
       cdc.set_board_type(board_type::sfp2);
     console_print("Media Converter Missing, assuming SFP2");
   }
+  cdc.load_id();
+  
   while (true) {
     loop2();
   }

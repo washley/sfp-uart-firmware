@@ -994,9 +994,19 @@ void cdc_handler::cmd_led_reset() {
 }
 
 void cdc_handler::cmd_id() {
-    cdc_print_to_usb("Current ID is: ");
-    cdc_print_to_usb(this->id.c_str());
+    if(this->id.length()> 0) {
+        cdc_print_to_usb("Current ID is: ");
+        cdc_print_to_usb(this->id.c_str());
+    }else{
+        cdc_print_to_usb("Current ID is not currently set ");
+    }
     cdc_print_to_usb("\r\n");
+}
+
+void cdc_handler::cmd_clear_id() {
+    this->id=std::string();
+    eeprom_c::save(20,0);
+    cdc_print_to_usb(" ID cleared \r\n");
 }
 
 void cdc_handler::cmd_set_id() {
@@ -1010,10 +1020,30 @@ void cdc_handler::cmd_set_id() {
                 this->CONSOLE_DATA.cmd_list[1].value_start_pos,
                 50));
     this->id=std::string(std::begin(arg_buffer), std::end(arg_buffer));
+
+    uint8_t char_iterator = 0;
+    for(char const& id_letter : this->id) {
+        if(id_letter == 0){
+            this->id.erase (char_iterator+ 1, std::string::npos );
+            break;
+        }
+        char_iterator++;
+    }
+    // save the length of the ID in position 20 followed by the remaining characters
+    eeprom_c::save(20,this->id.length());
+    char_iterator = 1;
+    for(char const& id_letter : this->id) {
+        eeprom_c::save(20+char_iterator,id_letter);
+        char_iterator++;
+    }
+
     cdc_print_to_usb(" ID Set \r\n");
 }
 
 void cdc_handler::cmd_flash_id() {
+    if(this->id.length() ==0){
+        return;
+    }
     array<uint8_t, 50> arg_buffer = {};
     arg_buffer.fill(0);
     memcpy(
@@ -1071,6 +1101,32 @@ void cdc_handler::cdc_print_to_usb_len(const char *input_buf, uint32_t size) {
   }
   mutex_exit(&this->CONSOLE_DATA.uart_mtx);
   uart_puts(uart0, input_buf); // NOLINT(*-pro-type-cstyle-cast)
+}
+
+void cdc_handler::load_id() {
+    // create buffer for id
+    array<uint8_t, 50> arg_buffer = {};
+    arg_buffer.fill(0);
+
+    //read size from eeprom
+    auto id_size = eeprom_c::read(20);
+
+    //if id size greater than 50 assume corruption and don't load
+    if(id_size >50){
+        id_size =0;
+    }
+    if( id_size == 0){
+        this->id = std::string();
+        return;
+    }
+    //load from eeprom
+    for(uint8_t i=0;i<id_size;i++){
+        auto id_char = eeprom_c::read(20+i+1);
+        arg_buffer[i]= id_char;
+    }
+
+    //set ID
+    this->id=std::string(std::begin(arg_buffer), std::end(arg_buffer));
 }
 
 /*

@@ -151,11 +151,13 @@ private:
                            &cdc_handler::cmd_led_on,  board_type::all,1),
       cdc_function_package("reset_led", "returns functionality of LED to original settings",
                            &cdc_handler::cmd_led_reset,  board_type::all,1),
-      cdc_function_package("id", "retrieve ID assigned to this device, is reset on poweroff",
+      cdc_function_package("id", "retrieve ID assigned to this device",
                            &cdc_handler::cmd_id,  board_type::all,0),
-      cdc_function_package("set_id", "[id] set ID assigned to this device, is reset on poweroff",
+      cdc_function_package("set_id", "[id] set ID assigned to this device",
                            &cdc_handler::cmd_set_id,  board_type::all,1),
-      cdc_function_package("flash_id", "[id] If the id matches then it will flash the CDC light 5 times, is reset on poweroff",
+      cdc_function_package("clear_id", "clears ID assigned to this device",
+                           &cdc_handler::cmd_clear_id,  board_type::all,0),
+      cdc_function_package("flash_id", "[id] If the id matches then it will flash the CDC light 5 times",
                            &cdc_handler::cmd_flash_id,  board_type::all,1),
       //        cdc_function_package(
       //        "save_eeprom","",&cdc_handler::cmd_eeprom_save),
@@ -219,12 +221,15 @@ private:
 public:
   cdc_handler() = default;
   void cmd_version();
+  void load_id();
   void set_board_type(board_type boardType) { this->current_board_type = boardType; }
   void cdc_init();
   void cdc_print_to_usb(const char *input_buf);
   void cdc_print_to_usb_len(const char *input_buf, uint32_t size);
   void usb_cdc_console_process();
   void process_arguments();
+
+    void cmd_clear_id();
 };
 void hex_to_str(int iVal, char *output_buf);
 
