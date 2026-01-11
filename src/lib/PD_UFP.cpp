@@ -56,10 +56,10 @@ enum {
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 PD_UFP_core_c::PD_UFP_core_c()
     : ready_voltage(0), ready_current(0), PPS_voltage_next(0),
-      PPS_current_next(0), status_initialized(0), status_src_cap_received(0),
-      status_power(STATUS_POWER_NA), time_polling(0), time_wait_src_cap(0),
-      time_wait_ps_rdy(0), time_PPS_request(0), get_src_cap_retry_count(0),
-      wait_src_cap(0), wait_ps_rdy(0), send_request(0) {
+      PPS_current_next(0),status_power(STATUS_POWER_NA),
+      time_polling(0), time_wait_src_cap(0), time_wait_ps_rdy(0),
+      time_PPS_request(0), get_src_cap_retry_count(0), status()
+{
   memset(&FUSB302, 0, sizeof(FUSB302_dev_t));
   memset(&protocol, 0, sizeof(PD_protocol_t));
 }
@@ -80,7 +80,7 @@ void PD_UFP_core_c::init_PPS(uint16_t PPS_voltage, uint8_t PPS_current,
   FUSB302.delay_ms = FUSB302_delay_ms;
   if (FUSB302_init(&FUSB302) == FUSB302_SUCCESS &&
       FUSB302_get_ID(&FUSB302, nullptr, nullptr) == FUSB302_SUCCESS) {
-    status_initialized = 1;
+    status.status_initialized = 1;
   }
 
   // Two stage startup for PPS Voltge < 5V
@@ -114,7 +114,7 @@ void PD_UFP_core_c::run() {
 bool PD_UFP_core_c::set_PPS(uint16_t PPS_voltage, uint8_t PPS_current) {
   if (status_power == STATUS_POWER_PPS &&
       PD_protocol_set_PPS(&protocol, PPS_voltage, PPS_current, true)) {
-    send_request = 1;
+    status.send_request = 1;
     return true;
   }
   return false;
@@ -122,7 +122,7 @@ bool PD_UFP_core_c::set_PPS(uint16_t PPS_voltage, uint8_t PPS_current) {
 
 void PD_UFP_core_c::set_power_option(enum PD_power_option_t power_option) {
   if (PD_protocol_set_power_option(&protocol, power_option)) {
-    send_request = 1;
+    status.send_request = 1;
   }
 }
 
@@ -160,15 +160,15 @@ FUSB302_ret_t PD_UFP_core_c::FUSB302_delay_ms(uint32_t t) {
 
 void PD_UFP_core_c::handle_protocol_event(PD_protocol_event_t events) {
   if (events & PD_PROTOCOL_EVENT_SRC_CAP) {
-    wait_src_cap = 0;
+    status.wait_src_cap = 0;
     get_src_cap_retry_count = 0;
-    wait_ps_rdy = 1;
+    status.wait_ps_rdy = 1;
     time_wait_ps_rdy = clock_ms();
     status_log_event(STATUS_LOG_SRC_CAP);
   }
   if (events & PD_PROTOCOL_EVENT_REJECT) {
-    if (wait_ps_rdy) {
-      wait_ps_rdy = 0;
+    if (status.wait_ps_rdy) {
+      status.wait_ps_rdy = 0;
       status_log_event(STATUS_LOG_POWER_REJECT);
     }
   }
@@ -176,7 +176,7 @@ void PD_UFP_core_c::handle_protocol_event(PD_protocol_event_t events) {
     PD_power_info_t p;
     uint8_t selected_power = PD_protocol_get_selected_power(&protocol);
     PD_protocol_get_power_info(&protocol, selected_power, &p);
-    wait_ps_rdy = 0;
+    status.wait_ps_rdy = 0;
     if (p.type == PD_PDO_TYPE_AUGMENTED_PDO) {
       // PPS mode
       FUSB302_set_vbus_sense(&FUSB302, 0);
@@ -185,7 +185,7 @@ void PD_UFP_core_c::handle_protocol_event(PD_protocol_event_t events) {
         PD_protocol_set_PPS(&protocol, PPS_voltage_next, PPS_current_next,
                             false);
         PPS_voltage_next = 0;
-        send_request = 1;
+        status.send_request = 1;
         status_log_event(STATUS_LOG_POWER_PPS_STARTUP);
       } else {
         time_PPS_request = clock_ms();
@@ -205,9 +205,11 @@ void PD_UFP_core_c::handle_protocol_event(PD_protocol_event_t events) {
 void PD_UFP_core_c::handle_FUSB302_event(FUSB302_event_t events) {
   if (events & FUSB302_EVENT_DETACHED) {
     PD_protocol_reset(&protocol);
+    status.status_attached = 0;
     return;
   }
   if (events & FUSB302_EVENT_ATTACHED) {
+    status.status_attached = 1;
     uint8_t cc1 = 0, cc2 = 0, cc = 0;
     FUSB302_get_cc(&FUSB302, &cc1, &cc2);
     PD_protocol_reset(&protocol);
@@ -218,7 +220,7 @@ void PD_UFP_core_c::handle_FUSB302_event(FUSB302_event_t events) {
     }
     /* TODO: handle no cc detected error */
     if (cc > 1) {
-      wait_src_cap = 1;
+      status.wait_src_cap = 1;
     } else {
       set_default_power();
     }
@@ -248,7 +250,7 @@ void PD_UFP_core_c::handle_FUSB302_event(FUSB302_event_t events) {
 
 bool PD_UFP_core_c::timer() {
   uint16_t t = clock_ms();
-  if (wait_src_cap && t - time_wait_src_cap > t_TypeCSinkWaitCap) {
+  if (status.wait_src_cap && t - time_wait_src_cap > t_TypeCSinkWaitCap) {
     time_wait_src_cap = t;
     if (get_src_cap_retry_count < 3) {
       uint16_t header;
@@ -265,15 +267,15 @@ bool PD_UFP_core_c::timer() {
       PD_protocol_reset(&protocol);
     }
   }
-  if (wait_ps_rdy) {
+  if (status.wait_ps_rdy) {
     if (t - time_wait_ps_rdy > t_RequestToPSReady) {
-      wait_ps_rdy = 0;
+      status.wait_ps_rdy = 0;
       set_default_power();
     }
-  } else if (send_request || (status_power == STATUS_POWER_PPS &&
+  } else if (status.send_request || (status_power == STATUS_POWER_PPS &&
                               t - time_PPS_request > t_PPSRequest)) {
-    wait_ps_rdy = 1;
-    send_request = 0;
+    status.wait_ps_rdy = 1;
+    status.send_request = 0;
     time_PPS_request = t;
     uint16_t header;
     uint32_t obj[7];
@@ -482,7 +484,7 @@ int PD_UFP_log_c::status_log_readline(char *buffer, int maxlen) {
     n = status_log_readline_msg(buffer, maxlen, log);
     break;
   case STATUS_LOG_DEV:
-    if (status_initialized) {
+    if (status.status_initialized) {
       uint8_t version_ID = 0, revision_ID = 0;
       FUSB302_get_ID(&FUSB302, &version_ID, &revision_ID);
       LOG("\n%sFUSB302 ver ID:%c_rev%c\n", t, 'A' + version_ID,

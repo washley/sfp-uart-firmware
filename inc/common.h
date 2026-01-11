@@ -25,19 +25,19 @@ struct gpio_translation { // NOLINT(*-pro-type-member-init)
   char name[15] = ""; // NOLINT(*-avoid-c-arrays)
 };
 
-struct speed_reg {
+struct speed_reg{
   speed_reg() = default;
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "hicpp-signed-bitwise"
-  explicit speed_reg(char data)
-      : serdes_mode((data >> 6) & 0x3), serdes_active((data >> 5) & 0x1),
+  explicit speed_reg(uint16_t data)
+      : serdes_speed((data >> 8) & 0x3),serdes_mode((data >> 6) & 0x3), serdes_active((data >> 5) & 0x1),
         eth_speed((data >> 2) & 0x7), eth_active((data >> 1) & 0x1) {};
 #pragma clang diagnostic pop
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "hicpp-signed-bitwise"
-  explicit operator char() const {
+  explicit operator uint16_t () const {
     return (eth_active << 1) + (eth_speed << 2) + (serdes_active << 5) +
-           (serdes_active << 6);
+           (serdes_active << 6) + (serdes_speed << 8);
   }
 #pragma clang diagnostic pop
   uint8_t serdes_mode : 2;   // 1st 3 bits are serdes_speed/ rate adapter mode
@@ -45,15 +45,18 @@ struct speed_reg {
   uint8_t eth_speed : 3;     // next 3 bits are ethernet speed
   uint8_t eth_active : 1;    // is ethernet speed active
   uint8_t : 1;               // unused
+  uint8_t serdes_speed: 2;               // serdes_speed
+  uint8_t : 6;
 };
 
 static uint16_t mdio_write_sm_addr, mdio_read_sm_addr;
-static eeprom_c *eeprom_ptr;
+using eeprom_c_t = class eeprom_c;
+static eeprom_c_t *eeprom_ptr;
 
 void console_print(const char *inputl, bool newline = true);
 void debug_print([[maybe_unused]] const char *request,
                  [[maybe_unused]] bool new_line = true);
-void set_rtl_speed();
+void set_rtl_speed(speed_reg reg);
 void set_sfp_enable_ms();
 void disable_sfp();
 void cycle_rtl_pcs_lbk();
@@ -73,6 +76,10 @@ void set_link_led();
 void set_cdc_led();
 void clear_link_led();
 void clear_cdc_led();
+void set_rtl_timeout(uint32_t timeout);
+void disable_rtl_timeout();
+void enable_rtl_timeout();
+
 
 [[maybe_unused]] void toggle_link_led();
 

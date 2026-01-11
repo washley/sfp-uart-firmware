@@ -78,9 +78,8 @@ uint16_t rtl8221b_read_mdio(uint addr, uint st, uint op, uint reg) {
 
     data |= rtl8221b_mdio_clock(true, 0);
   }
-  for (int i = 0; i < 50; i++) {
-    rtl8221b_mdio_clock(false, 1);
-  }
+  gpio_put(MDC_PIN, false);
+  gpio_set_dir(MDIO_PIN, GPIO_IN);
 
   return data;
 }
@@ -132,13 +131,9 @@ void rtl8221b_write_mdio(uint addr, uint st, uint op, uint reg, uint val) {
 
     rtl8221b_mdio_clock(false, bit);
   }
-
-  gpio_set_dir(MDIO_PIN, GPIO_IN);
-  for (int i = 0; i < 40; i++) {
-    rtl8221b_mdio_clock(false, 1);
-  }
-  busy_wait_us(1);
   gpio_put(MDC_PIN, false);
+  busy_wait_us(1);
+  gpio_set_dir(MDIO_PIN, GPIO_IN);
 }
 #pragma clang diagnostic pop
 

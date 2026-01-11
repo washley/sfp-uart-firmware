@@ -82,10 +82,21 @@ void cdc_handler::usb_console_read_bytes() {
       if(ptr ==0){
         break;
       }
+      if (ptr == 3 || ptr == 4) { // if we get a control c then clear the buffer by setting position to zero
+        for (int i = 0; i < this->CONSOLE_DATA.cmd_pos; i++) { //remove character from screen as well
+          uart_buf_put(8);
+          uart_buf_put(32);
+          uart_buf_put(8);
+        }
+        this->CONSOLE_DATA.cmd_list_pos = 0;
+        this->CONSOLE_DATA.cmd_pos = 0;
+      }
       // if we get backspace or backspace that looks like delete
       if (ptr == 127 || ptr== 31) {
         ptr = 8; // sometimes backspace looks like delete.
-      } else if ((ptr == 8) || (ptr == 13) // \r
+      }
+
+      if ((ptr == 8) || (ptr == 13) // \r
                  || (ptr >= 32 &&
                      ptr < 127)) // <space> and all characters not delete
       {
@@ -556,41 +567,91 @@ void cdc_handler::cmd_set_rx_pin() { this->cmd_set_uart_pin(true); }
 void cdc_handler::cmd_set_serdes_mode() {
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting serdes mode to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
   auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
     speedReg.serdes_active = 1;
     speedReg.serdes_mode = 0;
-    cdc_print_to_usb("2.5G manual \r\n");
+    cdc_print_to_usb("2.5G (Auto) \r\n");
     break;
   case 2:
     speedReg.serdes_active = 1;
     speedReg.serdes_mode = 2;
-    cdc_print_to_usb("2.5G (Auto) \r\n");
+    cdc_print_to_usb("2.5G (manual) \r\n");
     break;
+  case 3:
+      speedReg.serdes_active = 1;
+      speedReg.serdes_mode = 3;
+      cdc_print_to_usb("10/100/1000 (manual) \r\n");
+      break;
   default:
     speedReg.serdes_active = 0;
     speedReg.serdes_mode = 0;
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_c::save(0, static_cast<char>(speedReg));
-  set_rtl_speed();
+  eeprom_c::save_speed_register(0, speedReg);
+  set_rtl_speed(speedReg);
 }
 void cdc_handler::cmd_clear_serdes_mode() {
   cdc_print_to_usb(" clearing serdes mode \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
   auto speedReg = speed_reg(eeprom_reg);
   speedReg.serdes_active = 0;
   speedReg.serdes_mode = 0;
-  eeprom_c::save(0, static_cast<char>(speedReg));
-  set_rtl_speed();
+  eeprom_c::save_speed_register(0, speedReg);
+  set_rtl_speed(speedReg);
+}
+
+void cdc_handler::cmd_set_serdes_speed() {
+    uint8_t speed = data[0];
+    cdc_print_to_usb(" Setting serdes speed to ");
+    auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
+    auto speedReg = speed_reg(eeprom_reg);
+    switch (speed) {
+        case 1:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 0;
+            cdc_print_to_usb("10M \r\n");
+            break;
+        case 2:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 1;
+            cdc_print_to_usb("100M \r\n");
+            break;
+        case 3:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 2;
+            cdc_print_to_usb("1G \r\n");
+            break;
+        case 4:
+            speedReg.eth_active = 1;
+            speedReg.eth_speed = 3;
+            cdc_print_to_usb("2.5G \r\n");
+            break;
+        default:
+            speedReg.eth_active = 0;
+            speedReg.eth_speed = 0;
+            cdc_print_to_usb("cleared \r\n");
+            break;
+    }
+    eeprom_c::save_speed_register(0, speedReg);
+    set_rtl_speed(speedReg);
+}
+void cdc_handler::cmd_clear_serdes_speed() {
+    cdc_print_to_usb(" clearing serdes mode \r\n");
+    auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
+    auto speedReg = speed_reg(eeprom_reg);
+    speedReg.serdes_active = 0;
+    speedReg.serdes_mode = 0;
+    eeprom_c::save_speed_register(0, speedReg);
+    set_rtl_speed(speedReg);
 }
 void cdc_handler::cmd_set_eth_speed() {
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting eth speed to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
   auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
@@ -619,17 +680,17 @@ void cdc_handler::cmd_set_eth_speed() {
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_c::save(0, static_cast<char>(speedReg));
-  set_rtl_speed();
+  eeprom_c::save_speed_register(0, speedReg);
+  set_rtl_speed(speedReg);
 }
 void cdc_handler::cmd_clear_eth_speed() {
   cdc_print_to_usb(" clearing eth speed \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read(0));
+  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
   auto speedReg = speed_reg(eeprom_reg);
   speedReg.eth_active = 0;
   speedReg.eth_speed = 0;
-  eeprom_c::save(0, static_cast<char>(speedReg));
-  set_rtl_speed();
+  eeprom_c::save_speed_register(0, speedReg);
+  set_rtl_speed(speedReg);
 }
 
 void cdc_handler::
@@ -953,7 +1014,8 @@ void cdc_handler::cmd_eeprom_save() {
 }
 void cdc_handler::cmd_eeprom_read() {
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
-  uint8_t const reg = eeprom_c::read(0);
+  uint8_t request_reg = data[0];
+  uint8_t const reg = eeprom_c::read(request_reg);
   hex_to_str(reg, static_cast<char *>(output_string));
   append_string_len(static_cast<char *>(output_string), "\r\n", 10);
   cdc_print_to_usb_len(static_cast<char *>(output_string), 10);
@@ -1019,25 +1081,48 @@ void cdc_handler::cmd_set_id() {
             MIN(this->CONSOLE_DATA.cmd_list[1].value_end_pos -
                 this->CONSOLE_DATA.cmd_list[1].value_start_pos,
                 50));
-    this->id=std::string(std::begin(arg_buffer), std::end(arg_buffer));
+    uint8_t prev_len = this->id.length();
+    char str[10]; // NOLINT(*-avoid-c-arrays)
+    cdc_print_to_usb("Prev Length:");
+    sprintf(str, "%d\r\n", prev_len);
 
-    uint8_t char_iterator = 0;
-    for(char const& id_letter : this->id) {
-        if(id_letter == 0){
-            this->id.erase (char_iterator+ 1, std::string::npos );
+    //find the first zero indicating end of string
+    int index = -1;
+    for (int i = 0; i < 50; i++) {
+        if (arg_buffer[i] == 0) {
+            index = i;
             break;
         }
-        char_iterator++;
-    }
-    // save the length of the ID in position 20 followed by the remaining characters
-    eeprom_c::save(20,this->id.length());
-    char_iterator = 1;
-    for(char const& id_letter : this->id) {
-        eeprom_c::save(20+char_iterator,id_letter);
-        char_iterator++;
     }
 
-    cdc_print_to_usb(" ID Set \r\n");
+    this->id=std::string(std::begin(arg_buffer), &arg_buffer[index]);
+
+    // copy the string to a packet buffer for transfer
+    uint8_t packet[52] = {0}; // NOLINT(*-avoid-c-arrays)
+    uint8_t len = this->id.length()+1;
+    packet[0]=this->id.length();
+    memcpy(&packet[1],this->id.c_str(),this->id.length());
+
+    //if the old string was longer then we use the old length
+    if(this->id.length()<prev_len){
+        len = prev_len;
+    }
+
+    //save the id to eeprom
+    eeprom_c::save_array(20,reinterpret_cast<uint8_t *>(packet),len);
+
+    //if the size is different some issue happened, show failure
+    uint8_t save_size = eeprom_c::read(20);
+
+    //we don't seem to save properly every time so save until we do or we fail too many times
+    if(save_size != this->id.length()){
+        this->id = std::string();
+        cdc_print_to_usb(" ID Failed to save \r\n");
+    }else {
+        //clear remaining space
+
+        cdc_print_to_usb(" ID Set \r\n");
+    }
 }
 
 void cdc_handler::cmd_flash_id() {
@@ -1059,6 +1144,40 @@ void cdc_handler::cmd_flash_id() {
         flash_led(2);
     }
 }
+
+//void cdc_handler::cmd_set_rtl_timeout() {
+//    if(this->id.length() ==0){
+//        return;
+//    }
+//    array<uint8_t, 50> arg_buffer = {};
+//    arg_buffer.fill(0);
+//    memcpy(
+//            arg_buffer.data(),
+//            &this->CONSOLE_DATA
+//                    .cmd_buffer[this->CONSOLE_DATA.cmd_list[1].value_start_pos],
+//            MIN(this->CONSOLE_DATA.cmd_list[1].value_end_pos -
+//                this->CONSOLE_DATA.cmd_list[1].value_start_pos,
+//                50));
+//    std::string given_id_string = std::string(std::begin(arg_buffer), std::end(arg_buffer));
+//    if(this->id.compare(given_id_string) == 0 ){
+//        flash_led(1);
+//        flash_led(2);
+//        flash_led(2);
+//    }
+//}
+
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-convert-member-functions-to-static"
+void cdc_handler::cmd_disable_rtl_timeout() {
+    disable_rtl_timeout();
+}
+
+#pragma clang diagnostic push
+#pragma ide diagnostic ignored "readability-convert-member-functions-to-static"
+void cdc_handler::cmd_enable_rtl_timeout() {
+    enable_rtl_timeout();
+}
+#pragma clang diagnostic pop
 
 void cdc_handler::cdc_init() {
   mutex_init(&this->CONSOLE_DATA.lc_mtx);
