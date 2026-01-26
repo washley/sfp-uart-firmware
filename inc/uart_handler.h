@@ -21,6 +21,7 @@
 #define DEF_STOP_BITS 1
 #define DEF_PARITY 0
 #define DEF_DATA_BITS 8
+#define PIN_ARRAY_SIZE 10
 
 using uart_id_t = struct uart_id_t {
   uart_inst_t *const inst; // NOLINT(*-avoid-const-or-ref-data-members)
@@ -53,7 +54,7 @@ class PIO_Uart {
   uint32_t baud;
   uint tx_offset{}, h_uart_irq{}, p_uart_irq{}, p_dma_irq{};
 
-  struct gpio_default_state default_pin_states[10] = {
+  struct gpio_default_state default_pin_states[PIN_ARRAY_SIZE] = {
       // pin,pull enable,pull dir
       {4, 0, 0},  // TX_DISABLE( SFP 3)
       {7, 0, 1},  // TX_Fault ( SFP 2)
@@ -66,7 +67,7 @@ class PIO_Uart {
       {20, 0, 0}, // RX_USB Local Pin
       {21, 0, 0}  // TX_USB Local Pin
   };
-  struct gpio_translation gpio_translation[10] = {
+  struct gpio_translation gpio_translation[PIN_ARRAY_SIZE] = {
       // local pin ,sfp pin, name
       {4, 3, "TX_DISABLE"}, {7, 2, "TX_Fault"}, {6, 8, "RX_LOS"},
       {16, 4, "SDA"},       {17, 5, "SCL"},     {9, 6, "MOD_ABS"},

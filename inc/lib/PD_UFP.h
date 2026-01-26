@@ -47,6 +47,19 @@ enum {
   PD_UFP_CURRENT_LED_AUTO = 4
 };
 typedef uint8_t PD_UFP_CURRENT_LED_t;
+struct PD_STATUS_s{
+  uint8_t status_initialized:1;
+  uint8_t status_attached :1;
+  uint8_t status_src_cap_received:1;
+  uint8_t wait_src_cap:1;
+  uint8_t wait_ps_rdy:1;
+  uint8_t send_request:1;
+  uint8_t :2;
+
+  PD_STATUS_s() = default;
+
+};
+typedef struct PD_STATUS_s PD_STATUS;
 
 enum { STATUS_POWER_NA = 0, STATUS_POWER_TYP, STATUS_POWER_PPS };
 typedef uint8_t status_power_t;
@@ -66,7 +79,8 @@ public:
   // Status
   bool is_power_ready(void) { return status_power == STATUS_POWER_TYP; }
   bool is_PPS_ready(void) { return status_power == STATUS_POWER_PPS; }
-  bool is_ps_transition(void) { return send_request || wait_ps_rdy; }
+  bool is_ps_transition(void) { return status.send_request || status.wait_ps_rdy; }
+  PD_STATUS get_status(void) { return status; }
   // Get
   uint16_t get_voltage(void) {
     return ready_voltage;
@@ -102,8 +116,7 @@ protected:
   // Status
   virtual void status_power_ready(status_power_t status, uint16_t voltage,
                                   uint16_t current);
-  uint8_t status_initialized;
-  uint8_t status_src_cap_received;
+  PD_STATUS status;
   status_power_t status_power;
   // Timer and counter for PD Policy
   uint16_t time_polling;
@@ -111,9 +124,7 @@ protected:
   uint16_t time_wait_ps_rdy;
   uint16_t time_PPS_request;
   uint8_t get_src_cap_retry_count;
-  uint8_t wait_src_cap;
-  uint8_t wait_ps_rdy;
-  uint8_t send_request;
+
   static uint8_t clock_prescaler;
   // Time functions
   static void delay_ms(uint16_t ms);

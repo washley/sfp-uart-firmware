@@ -16,6 +16,8 @@
 #include "hardware/clocks.h"
 #include "hardware/dma.h"
 #include "hardware/structs/clocks.h"
+#include "hardware/pio.h"
+#include "hardware/pio_instructions.h"
 #include "uart_rx.pio.h"
 #include "uart_tx.pio.h"
 #include <algorithm>
@@ -30,7 +32,7 @@ uart_id_t UART_ID = {.inst = uart1,
                      .irq = UART1_IRQ,
                      .tx_pin = 21,
                      .rx_pin = 20,
-                     .con_led_pin = 24};
+        .con_led_pin = UART_CON_PIN};
 
 void update_uart_cfg() {
   if (UART_DATA.usb_lc.bit_rate ==0) {
@@ -52,19 +54,18 @@ void update_uart_cfg() {
 
 void dma_irq_fn() { uart.dma_irq(); }
 
-static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin) {
-  check_pio_param(pio);
-  check_sm_param(sm);
-  valid_params_if(PIO, pin < 32);
-
-  pio->sm[sm].execctrl =
-      (pio->sm[sm].execctrl & ~PIO_SM0_EXECCTRL_JMP_PIN_BITS) |
-      (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
-}
+//static inline void pio_sm_set_jmp_pin(PIO pio, uint sm, uint pin) {
+//  check_pio_param(pio);
+//  check_sm_param(sm);
+//  valid_params_if(PIO, pin < 32);
+//
+//  pio->sm[sm].execctrl =
+//      (pio->sm[sm].execctrl & ~PIO_SM0_EXECCTRL_JMP_PIN_BITS) |
+//      (pin << PIO_SM0_EXECCTRL_JMP_PIN_LSB);
+//}
 
 PIO_Uart::PIO_Uart() : rx_pin(7), tx_pin(0), baud(115200) {}
 void PIO_Uart::print_pin_state() {
-  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
   char out[25];
   for (auto &i : gpio_translation) {
     sprintf(static_cast<char *>(out), "%s(%d) ", static_cast<char *>(i.name),
@@ -73,7 +74,7 @@ void PIO_Uart::print_pin_state() {
   }
   console_print("");
   // console_print("   ", false);
-  for (int i = 0; i < pin_array_size; i++) {
+    for (int i = 0; i < PIN_ARRAY_SIZE; i++) {
     sprintf(static_cast<char *>(out), "%b ",
             static_cast<int>(gpio_get(default_pin_states[i].pin)));
     for (int x = 0;
@@ -119,7 +120,6 @@ void PIO_Uart::set_gpio_state(uint8_t pin) {
 }
 
 char *PIO_Uart::gpio_pin_name(uint8_t pin) {
-  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
   for (auto &i : gpio_translation) {
     if (pin == i.sfp_pin) {
       return i.name;
@@ -129,7 +129,6 @@ char *PIO_Uart::gpio_pin_name(uint8_t pin) {
 }
 
 bool PIO_Uart::valid_gpio_pin(uint8_t pin) {
-  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
   for (auto &i : gpio_translation) {
     if (pin == i.sfp_pin) {
       return true;
@@ -139,8 +138,7 @@ bool PIO_Uart::valid_gpio_pin(uint8_t pin) {
 }
 
 uint8_t PIO_Uart::translate_sfp_to_local(uint8_t pin) {
-  uint8_t const pin_array_size = sizeof(default_pin_states) / 3;
-  for (auto &i : gpio_translation) {
+    for (auto &i: gpio_translation) { // NOLINT(*-identifier-length)
     if (pin == i.sfp_pin) {
       return i.local_pin;
     }
@@ -346,9 +344,18 @@ void PIO_Uart::init() {
   irq_set_exclusive_handler(this->p_dma_irq, dma_irq_fn);
   irq_set_enabled(this->p_dma_irq, true);
 
-  /// SETUP TX PIO
+
   this->tx_offset = pio_add_program(this->tx_pio, &uart_tx_program);
   this->tx_sm = pio_claim_unused_sm(this->tx_pio, true);
+
+    // Tell PIO to initially drive output-high on the selected pin, then map PIO
+    // onto that pin with the IO muxes.
+    pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1 << this->tx_pin,
+                              1 << this->tx_pin);
+    pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1 << this->tx_pin,
+                                 1 << this->tx_pin);
+
+    // SETUP TX PIO
   pio_sm_config c_tx = uart_tx_program_get_default_config(this->tx_offset);
 
   // OUT shifts to right, no autopull
@@ -360,11 +367,12 @@ void PIO_Uart::init() {
   // SM transmits 1 bit per 8 execution cycles.
   sm_config_set_clkdiv(&c_tx, div);
 
-  pio_sm_set_pins_with_mask(this->tx_pio, this->tx_sm, 1 << this->tx_pin,
-                            1 << this->tx_pin);
-  pio_sm_set_pindirs_with_mask(this->tx_pio, this->tx_sm, 1 << this->tx_pin,
-                               1 << this->tx_pin);
+
   pio_gpio_init(this->tx_pio, this->tx_pin);
+
+    // We are mapping both OUT and side-set to the same pin, because sometimes
+    // we need to assert user data onto the pin (with OUT) and sometimes
+    // assert constant values (start/stop bit)
   sm_config_set_out_pins(&c_tx, this->tx_pin, 1);
   sm_config_set_sideset_pins(&c_tx, this->tx_pin);
   pio_sm_init(this->tx_pio, this->tx_sm, this->tx_offset, &c_tx);
@@ -390,7 +398,15 @@ void PIO_Uart::init() {
 
   /* Buffer */
   UART_DATA.uart_pos = 0;
+    for (auto &default_pin_state: default_pin_states) {
+        // only set the pin states for pins not already used
+        if (default_pin_state.pin != this->tx_pin && default_pin_state.pin != this->rx_pin) {
+            this->set_gpio_state(default_pin_state.pin);
+        }
 }
+    console_print("SFP Pins Set");
+}
+
 #pragma clang diagnostic pop
 
 #pragma clang diagnostic push
@@ -401,7 +417,7 @@ void PIO_Uart::uart_read_usb_bytes() {
   uint32_t const len = tud_cdc_n_available(0);
   if (len != 0) {
     uint32_t count = 0;
-    uint8_t data_buf[256] = {};
+        uint8_t data_buf[128] = {};
     count = tud_cdc_n_read(0, &data_buf, len);
     if (count == 0) {
       return;

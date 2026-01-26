@@ -27,7 +27,7 @@
 #define STATUS_ADDRESS_ACK 1
 #define STATUS_ADDRESS_NAK 2
 
-using hid_i2c_packet = struct TU_ATTR_PACKED {
+using hid_i2c_packet = struct TU_ATTR_PACKED hid_i2c_packet{
   uint8_t request;     /**< command request */
   uint8_t address;     /**< command length */
   uint8_t length;      /**< command length */
