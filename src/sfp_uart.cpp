@@ -107,6 +107,7 @@ uint8_t rtl_serdes_mode = 2;
 uint32_t sfp_reset_ms = 200;
 uint32_t sfp_reset_timeout = 15000;
 uint32_t loop_count;
+speed_reg speed_reg_data = speed_reg(0);
 
 
 _Noreturn void core1_entry();
@@ -269,30 +270,34 @@ void set_rtl_leds() {
 }
 
 void set_rtl_speed(const speed_reg reg) {
+    constexpr uint rtl8221b_addr = 3;
+    uint16_t val = 0;
     if (reg.serdes_active) {
         rtl_serdes_mode = reg.serdes_mode;
+        rtl8221b_write_reg(
+            rtl8221b_addr, 30, 0x75f3,
+            0); // undocumented thingy according to
+        // https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
+        val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
+        rtl8221b_write_reg(rtl8221b_addr, 30, 0x697A,
+                           (val & 0b1111111111100000) + rtl_serdes_mode);
+        rtl8221b_write_reg(rtl8221b_addr, 30, 0x6a04, 0x0503);
+        switch (rtl_serdes_mode) {
+            case 0:
+            case 2:
+            default:
+                rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f10, 0xd455);
+                break;
+            case 1:
+            case 3:
+                rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f10, 0xd433);
+                break;
+        }
+        rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f11, 0x8020);
+        rtl8221b_write_reg(0, 30, 0x7588, 0x2); // disable HiSGMII rate neogitiation
+        rtl8221b_write_reg(0, 30, 0x7589, 0x71D0);
+        rtl8221b_write_reg(0, 30, 0x7587, 0x3);
     }
-    constexpr uint rtl8221b_addr = 0;
-    rtl8221b_write_reg(
-        rtl8221b_addr, 30, 0x75f3,
-        0); // undocumented thingy according to
-    // https://lore.kernel.org/lkml/30e4fb909f5fac1734562c9822e5d72b5c0497cf.1682163424.git.daniel@makrotopia.org/
-    uint16_t val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x697A);
-    rtl8221b_write_reg(rtl8221b_addr, 30, 0x697A,
-                       (val & 0b1111111111100000) + rtl_serdes_mode);
-    rtl8221b_write_reg(rtl8221b_addr, 30, 0x6a04, 0x0503);
-    switch (rtl_serdes_mode) {
-        case 0:
-        case 2:
-        default:
-            rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f10, 0xd455);
-            break;
-        case 1:
-        case 3:
-            rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f10, 0xd433);
-            break;
-    }
-    rtl8221b_write_reg(rtl8221b_addr, 30, 0x6f11, 0x8020);
     // update compatibility value
     val = rtl8221b_read_reg(rtl8221b_addr, 30, 0x75B5);
     rtl8221b_write_reg(rtl8221b_addr, 30, 0x75B5,
@@ -323,7 +328,7 @@ void set_rtl_speed(const speed_reg reg) {
         rtl8221b_write_reg(rtl8221b_addr, 1, 0, val);
     }
     set_rtl_leds();
-    cycle_rtl_soft_rst(); // soft reset appearntly required.
+    cycle_rtl_soft_rst(); // soft reset apparently required.
     cycle_rtl_pcs_lbk();
 }
 
@@ -519,13 +524,10 @@ void handle_rtl_reset() {
                 snprintf(reinterpret_cast<char *>(str), 10, "%lu", msSinceBoot);
                 debug_print(str);
                 debug_print("\r\n");
-                auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-                set_rtl_speed(eeprom_reg);
+                set_rtl_speed(speed_reg_data);
                 // Set RTL LED Config
                 set_rtl_leds();
-                // rtl8221b_write_reg(0, 30, 0x7588, 0x2); // disable HiSGMII rate neogitiation
-                // rtl8221b_write_reg(0, 30, 0x7589, 0x71D0);
-                // rtl8221b_write_reg(0, 30, 0x7587, 0x3);
+
                 break;
             }
             case RTL_STATE_MACHINE::RTL_MODE_LINK: {
@@ -861,7 +863,12 @@ void console_print(const char *input, bool new_line) {
     gpio_set_dir(PHY_RST_PIN, GPIO_OUT); // NOLINT(*-implicit-bool-conversion)
     gpio_put(PHY_RST_PIN, true);
     console_print("MDIO Started");
+
+    // Load registers and ID if set.
+    eeprom_c::read_registers(&speed_reg_data);
     cdc.load_id();
+    cdc.set_speed_reg_ptr(&speed_reg_data);
+
 
     // setup default state for sfp pins
 

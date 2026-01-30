@@ -567,130 +567,119 @@ void cdc_handler::cmd_set_rx_pin() { this->cmd_set_uart_pin(true); }
 void cdc_handler::cmd_set_serdes_mode() {
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting serdes mode to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-  auto speedReg = speed_reg(eeprom_reg);
+
   switch (speed) {
   case 1:
-    speedReg.serdes_active = 1;
-    speedReg.serdes_mode = 0;
+    this->speed_reg_ptr->serdes_active = 1;
+    this->speed_reg_ptr->serdes_mode = 0;
     cdc_print_to_usb("2.5G (Auto) \r\n");
     break;
   case 2:
-    speedReg.serdes_active = 1;
-    speedReg.serdes_mode = 2;
+    this->speed_reg_ptr->serdes_active = 1;
+    this->speed_reg_ptr->serdes_mode = 2;
     cdc_print_to_usb("2.5G (manual) \r\n");
     break;
   case 3:
-      speedReg.serdes_active = 1;
-      speedReg.serdes_mode = 3;
+      this->speed_reg_ptr->serdes_active = 1;
+      this->speed_reg_ptr->serdes_mode = 3;
       cdc_print_to_usb("10/100/1000 (manual) \r\n");
     break;
   default:
-    speedReg.serdes_active = 0;
-    speedReg.serdes_mode = 0;
+    this->speed_reg_ptr->serdes_active = 0;
+    this->speed_reg_ptr->serdes_mode = 0;
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_c::save_speed_register(0, speedReg);
-  set_rtl_speed(speedReg);
+  eeprom_c::save_speed_register(*this->speed_reg_ptr);
+  set_rtl_speed(*this->speed_reg_ptr);
 }
 void cdc_handler::cmd_clear_serdes_mode() {
   cdc_print_to_usb(" clearing serdes mode \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-  auto speedReg = speed_reg(eeprom_reg);
-  speedReg.serdes_active = 0;
-  speedReg.serdes_mode = 0;
-  eeprom_c::save_speed_register(0, speedReg);
-  set_rtl_speed(speedReg);
+  this->speed_reg_ptr->serdes_active = 0;
+  this->speed_reg_ptr->serdes_mode = 0;
+  eeprom_c::save_speed_register(*this->speed_reg_ptr);
+  set_rtl_speed(*this->speed_reg_ptr);
 }
 
 void cdc_handler::cmd_set_serdes_speed() {
     uint8_t speed = data[0];
     cdc_print_to_usb(" Setting serdes speed to ");
-    auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-    auto speedReg = speed_reg(eeprom_reg);
     switch (speed) {
         case 1:
-            speedReg.eth_active = 1;
-            speedReg.eth_speed = 0;
+            this->speed_reg_ptr->eth_active = 1;
+            this->speed_reg_ptr->eth_speed = 0;
             cdc_print_to_usb("10M \r\n");
             break;
         case 2:
-            speedReg.eth_active = 1;
-            speedReg.eth_speed = 1;
+            this->speed_reg_ptr->eth_active = 1;
+            this->speed_reg_ptr->eth_speed = 1;
             cdc_print_to_usb("100M \r\n");
             break;
         case 3:
-            speedReg.eth_active = 1;
-            speedReg.eth_speed = 2;
+            this->speed_reg_ptr->eth_active = 1;
+            this->speed_reg_ptr->eth_speed = 2;
             cdc_print_to_usb("1G \r\n");
             break;
         case 4:
-            speedReg.eth_active = 1;
-            speedReg.eth_speed = 3;
+            this->speed_reg_ptr->eth_active = 1;
+            this->speed_reg_ptr->eth_speed = 3;
             cdc_print_to_usb("2.5G \r\n");
             break;
         default:
-            speedReg.eth_active = 0;
-            speedReg.eth_speed = 0;
+            this->speed_reg_ptr->eth_active = 0;
+            this->speed_reg_ptr->eth_speed = 0;
             cdc_print_to_usb("cleared \r\n");
             break;
     }
-    eeprom_c::save_speed_register(0, speedReg);
-    set_rtl_speed(speedReg);
+  eeprom_c::save_speed_register(*this->speed_reg_ptr);
+  set_rtl_speed(*this->speed_reg_ptr);
 }
 void cdc_handler::cmd_clear_serdes_speed() {
     cdc_print_to_usb(" clearing serdes mode \r\n");
-    auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-  auto speedReg = speed_reg(eeprom_reg);
-  speedReg.serdes_active = 0;
-  speedReg.serdes_mode = 0;
-    eeprom_c::save_speed_register(0, speedReg);
-    set_rtl_speed(speedReg);
+  this->speed_reg_ptr->serdes_active = 0;
+  this->speed_reg_ptr->serdes_mode = 0;
+  eeprom_c::save_speed_register(*this->speed_reg_ptr);
+  set_rtl_speed(*this->speed_reg_ptr);
 }
 void cdc_handler::cmd_set_eth_speed() {
   uint8_t speed = data[0];
   cdc_print_to_usb(" Setting eth speed to ");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-  auto speedReg = speed_reg(eeprom_reg);
   switch (speed) {
   case 1:
-    speedReg.eth_active = 1;
-    speedReg.eth_speed = 0;
+    this->speed_reg_ptr->eth_active = 1;
+    this->speed_reg_ptr->eth_speed = 0;
     cdc_print_to_usb("10M \r\n");
     break;
   case 2:
-    speedReg.eth_active = 1;
-    speedReg.eth_speed = 1;
+    this->speed_reg_ptr->eth_active = 1;
+    this->speed_reg_ptr->eth_speed = 1;
     cdc_print_to_usb("100M \r\n");
     break;
   case 3:
-    speedReg.eth_active = 1;
-    speedReg.eth_speed = 2;
+    this->speed_reg_ptr->eth_active = 1;
+    this->speed_reg_ptr->eth_speed = 2;
     cdc_print_to_usb("1G \r\n");
     break;
   case 4:
-    speedReg.eth_active = 1;
-    speedReg.eth_speed = 5;
+    this->speed_reg_ptr->eth_active = 1;
+    this->speed_reg_ptr->eth_speed = 5;
     cdc_print_to_usb("2.5G \r\n");
     break;
   default:
-    speedReg.eth_active = 0;
-    speedReg.eth_speed = 0;
+    this->speed_reg_ptr->eth_active = 0;
+    this->speed_reg_ptr->eth_speed = 0;
     cdc_print_to_usb("cleared \r\n");
     break;
   }
-  eeprom_c::save_speed_register(0, speedReg);
-  set_rtl_speed(speedReg);
+  eeprom_c::save_speed_register(*this->speed_reg_ptr);
+  set_rtl_speed(*this->speed_reg_ptr);
 }
 void cdc_handler::cmd_clear_eth_speed() {
   cdc_print_to_usb(" clearing eth speed \r\n");
-  auto eeprom_reg = static_cast<speed_reg>(eeprom_c::read_uint16(0));
-  auto speedReg = speed_reg(eeprom_reg);
-  speedReg.eth_active = 0;
-  speedReg.eth_speed = 0;
-  eeprom_c::save_speed_register(0, speedReg);
-  set_rtl_speed(speedReg);
+  this->speed_reg_ptr->eth_active = 0;
+  this->speed_reg_ptr->eth_speed = 0;
+  eeprom_c::save_speed_register(*this->speed_reg_ptr);
+  set_rtl_speed(*this->speed_reg_ptr);
 }
 
 void cdc_handler::
@@ -1001,9 +990,16 @@ void cdc_handler::debug_print_mdio(){
   debug_print("Pin Status:");
   uart.print_pin_state();
 }
+
+#ifndef NDEBUG
+void cdc_handler::debug_clear_crc() {
+  eeprom_c::save(10,0);
+}
+#endif
 #pragma clang diagnostic pop
 
 void cdc_handler::cmd_eeprom_save() {
+  return;
   eeprom_ptr->save(0, data[0]);
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
   append_string_len(static_cast<char *>(output_string), "data:", 10);
@@ -1016,9 +1012,9 @@ void cdc_handler::cmd_eeprom_read() {
   char output_string[10]; // NOLINT(*-avoid-c-arrays)
   uint8_t request_reg = data[0];
   uint8_t const reg = eeprom_c::read(request_reg);
-  hex_to_str(reg, static_cast<char *>(output_string));
-  append_string_len(static_cast<char *>(output_string), "\r\n", 10);
-  cdc_print_to_usb_len(static_cast<char *>(output_string), 10);
+  hex_to_str(reg, output_string);
+  append_string_len(output_string, "\r\n", 10);
+  cdc_print_to_usb_len(output_string, 10);
   cdc_print_to_usb("success\r\n");
 }
 
@@ -1067,8 +1063,12 @@ void cdc_handler::cmd_id() {
 
 void cdc_handler::cmd_clear_id() {
     this->id=std::string();
-    eeprom_c::save(20,0);
+    eeprom_c::save(10,0);
     cdc_print_to_usb(" ID cleared \r\n");
+}
+
+void cdc_handler::set_speed_reg_ptr(struct ::speed_reg *reg) {
+  this->speed_reg_ptr = reg;
 }
 
 void cdc_handler::cmd_set_id() {
@@ -1228,7 +1228,7 @@ void cdc_handler::load_id() {
     arg_buffer.fill(0);
 
     //read size from eeprom
-    auto id_size = eeprom_c::read(20);
+    auto id_size = eeprom_c::read(10);
 
     //if id size greater than 50 assume corruption and don't load
     if(id_size >50){
@@ -1240,7 +1240,7 @@ void cdc_handler::load_id() {
     }
     //load from eeprom
     for(uint8_t i=0;i<id_size;i++){
-        auto id_char = eeprom_c::read(20+i+1);
+        auto id_char = eeprom_c::read(10+i+1);
         arg_buffer[i]= id_char;
     }
 
