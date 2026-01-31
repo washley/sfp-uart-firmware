@@ -16,6 +16,7 @@
 #include <string> // NOLINT(*-include-cleaner)
 #include <vector> // NOLINT(*-include-cleaner)
 #include "hardware/structs/vreg_and_chip_reset.h"
+#include "inc/lib/PD_UFP.h"
 
 
 board_type operator|(board_type lhs, board_type rhs) { // NOLINT(*-overloaded-operator)
@@ -1145,27 +1146,6 @@ void cdc_handler::cmd_flash_id() {
     }
 }
 
-//void cdc_handler::cmd_set_rtl_timeout() {
-//    if(this->id.length() ==0){
-//        return;
-//    }
-//    array<uint8_t, 50> arg_buffer = {};
-//    arg_buffer.fill(0);
-//    memcpy(
-//            arg_buffer.data(),
-//            &this->CONSOLE_DATA
-//                    .cmd_buffer[this->CONSOLE_DATA.cmd_list[1].value_start_pos],
-//            MIN(this->CONSOLE_DATA.cmd_list[1].value_end_pos -
-//                this->CONSOLE_DATA.cmd_list[1].value_start_pos,
-//                50));
-//    std::string given_id_string = std::string(std::begin(arg_buffer), std::end(arg_buffer));
-//    if(this->id.compare(given_id_string) == 0 ){
-//        flash_led(1);
-//        flash_led(2);
-//        flash_led(2);
-//    }
-//}
-
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "readability-convert-member-functions-to-static"
 void cdc_handler::cmd_disable_rtl_timeout() {
@@ -1176,6 +1156,98 @@ void cdc_handler::cmd_disable_rtl_timeout() {
 #pragma ide diagnostic ignored "readability-convert-member-functions-to-static"
 void cdc_handler::cmd_enable_rtl_timeout() {
     enable_rtl_timeout();
+}
+
+void cdc_handler::cmd_pd_state() {
+  extern class PD_UFP_c PD_UFP;
+  PD_STATUS_s stat = PD_UFP.get_status();
+  cdc_print_to_usb("\r\n");
+  cdc_print_to_usb("PD Init: ");
+  if (stat.status_initialized) {
+    cdc_print_to_usb(" Yes");
+  } else {
+    cdc_print_to_usb(" No");
+  }
+  cdc_print_to_usb("\r\n");
+
+  cdc_print_to_usb("PD Attached: ");
+  if (stat.status_attached) {
+    cdc_print_to_usb(" Yes");
+  } else {
+    cdc_print_to_usb(" No");
+  }
+  cdc_print_to_usb("\r\n");
+  cdc_print_to_usb("PD Status: ");
+  if (stat.status_src_cap_received) {
+    cdc_print_to_usb("Capabilities Received");
+  }else if (stat.wait_src_cap) {
+    cdc_print_to_usb("Waiting Source Capabilities");
+  }else if (stat.wait_ps_rdy) {
+    cdc_print_to_usb("Waiting Power Ready");
+  }else if (stat.send_request) {
+    cdc_print_to_usb("Power Request Sent");
+  }else if (PD_UFP.is_power_ready()) {
+    cdc_print_to_usb("Ready");
+    cdc_print_to_usb("\r\n");
+    char str[10] = {};
+    cdc_print_to_usb("PD Current:");
+    snprintf(reinterpret_cast<char *>(str), 10, "%lu", PD_UFP.get_current() *10);
+    cdc_print_to_usb_len(str,10);
+    cdc_print_to_usb(" ma");
+    cdc_print_to_usb("\r\n");
+    cdc_print_to_usb("PD Voltage:");
+    snprintf(reinterpret_cast<char *>(str), 10, "%f", PD_UFP.get_voltage()*0.050f);
+    cdc_print_to_usb_len(str,10);
+    cdc_print_to_usb(" V");
+  }
+
+}
+
+void cdc_handler::cmd_eeprom_state() {
+  cdc_print_to_usb("Serdes Mode: ");
+  if (!speed_reg_ptr->serdes_active) {
+    cdc_print_to_usb("Default\r\n");
+  }else {
+    switch (speed_reg_ptr->serdes_mode) {
+      case 0:
+        cdc_print_to_usb("2.5G (Auto) \r\n");
+        break;
+      case 2:
+        cdc_print_to_usb("2.5G (manual) \r\n");
+        break;
+      case 3:
+        cdc_print_to_usb("10/100/1000 (manual) \r\n");
+      default:
+        cdc_print_to_usb(" EEPROM CORRUPTED\r\n");
+    }
+  }
+
+  cdc_print_to_usb("Eth Mode: ");
+  if (!speed_reg_ptr->eth_active) {
+    cdc_print_to_usb("Default\r\n");
+  }else {
+    switch (speed_reg_ptr->eth_speed) {
+      case 0:
+        cdc_print_to_usb("10M \r\n");
+        break;
+      case 1:
+        cdc_print_to_usb("100M \r\n");
+        break;
+      case 2:
+        cdc_print_to_usb("1G \r\n");
+        break;
+      case 3:
+        cdc_print_to_usb("2.5G \r\n");
+        break;
+      default:
+        cdc_print_to_usb(" EEPROM CORRUPTED\r\n");
+        break;
+    }
+  }
+  cdc_print_to_usb("ID: ");
+  cdc_print_to_usb(this->id.c_str());
+  cdc_print_to_usb("\r\n");
+
 }
 #pragma clang diagnostic pop
 

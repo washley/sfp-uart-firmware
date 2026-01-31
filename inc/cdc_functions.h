@@ -176,6 +176,10 @@ private:
         //     "save_eeprom", "", &cdc_handler::cmd_eeprom_save, board_type::all, 1),
         cdc_function_package(
             "read_eeprom", "", &cdc_handler::cmd_eeprom_read, board_type::all, 1),
+        cdc_function_package(
+"pd_state", "Get the current state of PD negotiation", &cdc_handler::cmd_pd_state, board_type::all, 0),
+        cdc_function_package(
+    "eeprom_state", "Gets the curent EEprom Registers", &cdc_handler::cmd_eeprom_state, board_type::all, 0),
         cdc_function_package("version", "get SFP-BUDDY version",
                              &cdc_handler::cmd_version, board_type::all, 0),
         cdc_function_package("help", "prints help for commands",
@@ -284,6 +288,10 @@ private:
     void cmd_disable_rtl_timeout();
 
     void cmd_enable_rtl_timeout();
+
+    void cmd_pd_state();
+
+    void cmd_eeprom_state();
 
     void cdc_carriage();
 
