@@ -252,6 +252,66 @@ void debug_print_mdio() {
     debug_print("Pin Status:");
     uart.print_pin_state();
 }
+
+void debug_print_pd() {
+    console_print(clear.data());
+
+    char str[15];
+    PD_STATUS_s stat = PD_UFP.get_status();
+
+    debug_print("PD Init:", false);
+    if (stat.status_initialized) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+
+    debug_print("PD Attached:", false);
+    if (stat.status_attached) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+
+    debug_print("PD Cap Received:", false);
+    if (stat.status_src_cap_received) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+
+    debug_print("PD Wait Src Cap:", false);
+    if (stat.wait_src_cap) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+
+    debug_print("PD Wait PS Rdy:", false);
+    if (stat.wait_ps_rdy) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+
+    debug_print("PD Send Request:", false);
+    if (stat.send_request) {
+        debug_print(" Yes");
+    } else {
+        debug_print(" No");
+    }
+
+    if (PD_UFP.is_power_ready()) {
+        debug_print("PD Current:", false);
+        snprintf(reinterpret_cast<char *>(str), 10, "%lu", PD_UFP.get_current() *10);
+        debug_print(str, false);
+        debug_print(" ma");
+        debug_print("PD Voltage:", false);
+        snprintf(reinterpret_cast<char *>(str), 10, "%f", PD_UFP.get_voltage()*0.050f);
+        debug_print(str, false);
+        debug_print(" V");
+    }
+}
 #endif
 void cycle_rtl_soft_rst() {
     constexpr uint rtl8221b_addr = 0;
@@ -622,7 +682,6 @@ void handle_sfp_reset() {
         vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 1;
         sfp_reset_ms = 0;
         sfp_state = SFP_STATE_MACHINE::SFP_BOD_ENABLE;
-        set_sys_clock_48mhz();
     }
 }
 
@@ -679,8 +738,8 @@ void loop2() {
     if (loop_count >= INT32_MAX - 2) {
         loop_count = 0;
     }
-    if (loop_count % 4500 == 0) {
-        debug_print_mdio();
+    if (loop_count % 450 == 0) {
+        debug_print_pd();
         debug_print("");
     }
 #endif
