@@ -379,13 +379,23 @@ void set_rtl_speed(const speed_reg reg) {
 
         //set eth speed
         val = rtl8221b_read_reg(rtl8221b_addr, 1, 0);
-        uint16_t const speed3 = reg.eth_speed & 0x1;
-        uint16_t const speed4 = (reg.eth_speed & 0x2) << 13;
+        uint16_t speed3 = 0;
+        uint16_t speed4 = 0;
+        if (reg.eth_speed >=2) { //if speed is 2.5g or 1g then set bit 6
+            speed3 = 1 << 6;
+        }
+        if (reg.eth_speed%2) {
+            speed4 = 1 <<13;
+        }
         val = (val & 0b1101111110111111) + speed3 + speed4;
         if (reg.eth_speed == 3) {
             val = (val & 0b1111111111000011) + 0b011000; //set speed to 2.5g
         }
         rtl8221b_write_reg(rtl8221b_addr, 1, 0, val);
+        val = rtl8221b_read_reg(rtl8221b_addr, 1, 0);
+#ifndef NDEBUG
+#endif
+
     }
     set_rtl_leds();
     cycle_rtl_soft_rst(); // soft reset apparently required.
@@ -667,6 +677,7 @@ void set_sfp_enable_ms() {
 void handle_sfp_reset() {
     if (sfp_state == SFP_STATE_MACHINE::SFP_DISABLE && sfp_reset_ms > 0 && to_ms_since_boot(get_absolute_time()) -
         sfp_reset_ms > 10) {
+        set_sys_clock_48mhz();
         vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 0;
         sfp_state = SFP_STATE_MACHINE::SFP_BOD_DISABLE;
     }
@@ -680,6 +691,7 @@ void handle_sfp_reset() {
     if (sfp_state == SFP_STATE_MACHINE::SFP_ENABLE && sfp_reset_ms > 0 && to_ms_since_boot(get_absolute_time()) -
         sfp_reset_ms > 100) {
         vreg_and_chip_reset_hw->bod = (0x0e << VREG_AND_CHIP_RESET_BOD_VSEL_LSB) | 1;
+        set_sys_clock_pll(PLL_SYS_VCO_FREQ_HZ,PLL_SYS_POSTDIV1,PLL_SYS_POSTDIV2);
         sfp_reset_ms = 0;
         sfp_state = SFP_STATE_MACHINE::SFP_BOD_ENABLE;
     }

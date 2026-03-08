@@ -189,7 +189,6 @@ void cdc_handler::usb_console_write_bytes() {
 
   if (!uart_buf_empty() &&
       mutex_try_enter(&this->CONSOLE_DATA.uart_mtx, nullptr)) {
-    uint32_t count;
     // set the end to our head
     uint16_t end = this->CONSOLE_DATA.uart_head_pos;
 
@@ -199,9 +198,9 @@ void cdc_handler::usb_console_write_bytes() {
     }
 
     // transfer from tail to end
-    count = tud_cdc_n_write(
-        1, &this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos],
-        end - this->CONSOLE_DATA.uart_tail_pos);
+    uint32_t count = tud_cdc_n_write(
+      1, &this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos],
+      end - this->CONSOLE_DATA.uart_tail_pos);
 
     // set new tail position
     memset(&this->CONSOLE_DATA.uart_buffer[this->CONSOLE_DATA.uart_tail_pos], 0,
@@ -427,21 +426,18 @@ void cdc_handler::mdio_helper(bool write) {
 #pragma clang diagnostic pop
 
 void cdc_handler::cmd_mdio_read() { this->mdio_helper(false); }
-void cdc_handler::cmd_mdio_write() {
-  // reboot to bootsel
-  this->mdio_helper(true);
-}
+void cdc_handler::cmd_mdio_write() { this->mdio_helper(true); }
 
 #pragma clang diagnostic push
 #pragma ide diagnostic ignored "altera-id-dependent-backward-branch"
 void cdc_handler::i2c_helper(bool write) {
-  i2c_request request;
+  i2c_request request = {};
   hid_i2c_packet i2CPacket;
   i2CPacket.request = 7;
   i2CPacket.address = data[0];
   uint8_t chip_address = data[0];   // NOLINT(*-init-variables)
   uint8_t eeprom_address = data[1]; // NOLINT(*-init-variables)
-  uint32_t total_length;
+  uint32_t total_length = 0;
   char output_string[128]; // NOLINT(*-avoid-c-arrays)
   memset(static_cast<char *>(output_string), 0, 128);
   if (write) {
